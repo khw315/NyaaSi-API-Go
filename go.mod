@@ -1,6 +1,6 @@
 module github.com/khw315/NyaaSi-API-Go
 
-go 1.22
+go 1.27.4
 
 require (
 	github.com/PuerkitoBio/goquery v1.9.2

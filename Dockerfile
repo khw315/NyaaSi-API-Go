@@ -1,7 +1,7 @@
 # ──────────────────────────────────────────────────────────────
 # NyaaSi-API Go — Docker image
 # ──────────────────────────────────────────────────────────────
-FROM golang:1.22-alpine AS builder
+FROM golang:1.27.4-alpine AS builder
 
 WORKDIR /app
 

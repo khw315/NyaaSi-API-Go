@@ -1,13 +1,15 @@
 package scraper
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 )
 
-func TestAPI_Search(t *testing.T) {
+func TestClient_Search(t *testing.T) {
 	mockHTML := `<html><body>
 	<table class="torrent-list">
 		<tbody>
@@ -30,23 +32,32 @@ func TestAPI_Search(t *testing.T) {
 	</table>
 	</body></html>`
 
+	var gotUA string
+	var gotQuery string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("q") == "notfound" {
+		gotUA = r.Header.Get("User-Agent")
+		gotQuery = r.URL.RawQuery
+		switch r.URL.Query().Get("q") {
+		case "notfound":
 			w.WriteHeader(http.StatusNotFound)
 			return
-		}
-		if r.URL.Query().Get("q") == "error" {
+		case "error":
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprintln(w, mockHTML)
+		_, _ = fmt.Fprintln(w, mockHTML)
 	}))
 	defer server.Close()
 
-	api := NewNyaaSiAPIWithBaseURL(server.URL, false)
+	client := NewClient(
+		NyaaSite,
+		WithBaseURL(server.URL),
+		WithHTTPClient(server.Client()),
+		WithUserAgent("CustomAgent/1.0"),
+	)
 
-	cat := ParseCategory(1, 2, false)
+	cat := NyaaSite.Taxonomy.ResolveByID(1, 2)
 	req := SearchRequest{
 		Term:     "test",
 		Category: &cat,
@@ -57,7 +68,8 @@ func TestAPI_Search(t *testing.T) {
 		SortedBy: SortSeeders,
 	}
 
-	results, err := api.Search(req)
+	ctx := context.Background()
+	results, err := client.Search(ctx, req)
 	if err != nil {
 		t.Fatalf("Unexpected error in Search: %v", err)
 	}
@@ -65,15 +77,16 @@ func TestAPI_Search(t *testing.T) {
 		t.Fatalf("Expected 1 result, got %d", len(results))
 	}
 	if results[0].Title != "Sample Torrent Title" {
-		t.Errorf("Expected title 'Sample Torrent Title', got '%s'", results[0].Title)
+		t.Errorf("Expected title 'Sample Torrent Title', got %q", results[0].Title)
+	}
+	if gotUA != "CustomAgent/1.0" {
+		t.Errorf("Expected custom User-Agent, got %q", gotUA)
+	}
+	if gotQuery == "" {
+		t.Error("Expected non-empty query string")
 	}
 
-	dict := results.ToDict()
-	if dict["count"] != 1 {
-		t.Errorf("Expected dict count 1, got %v", dict["count"])
-	}
-
-	notFoundResults, err := api.Search(SearchRequest{Term: "notfound"})
+	notFoundResults, err := client.Search(ctx, SearchRequest{Term: "notfound"})
 	if err != nil {
 		t.Fatalf("Unexpected error on 404: %v", err)
 	}
@@ -81,13 +94,12 @@ func TestAPI_Search(t *testing.T) {
 		t.Errorf("Expected empty results on 404, got %d", len(notFoundResults))
 	}
 
-	_, err500 := api.Search(SearchRequest{Term: "error"})
-	if err500 == nil {
+	if _, err := client.Search(ctx, SearchRequest{Term: "error"}); err == nil {
 		t.Error("Expected error on status 500")
 	}
 }
 
-func TestAPI_GetTorrentInfo(t *testing.T) {
+func TestClient_GetTorrentInfo(t *testing.T) {
 	mockDetailHTML := `<html><body>
 	<div class="panel panel-success">
 		<div class="panel-heading"><h3 class="panel-title">Detailed Torrent Title</h3></div>
@@ -130,116 +142,57 @@ func TestAPI_GetTorrentInfo(t *testing.T) {
 	</body></html>`
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/view/999" {
+		switch r.URL.Path {
+		case "/view/999":
 			w.WriteHeader(http.StatusNotFound)
 			return
-		}
-		if r.URL.Path == "/view/500" {
+		case "/view/500":
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprintln(w, mockDetailHTML)
+		_, _ = fmt.Fprintln(w, mockDetailHTML)
 	}))
 	defer server.Close()
 
-	api := NewNyaaSiAPIWithBaseURL(server.URL, false)
+	client := NewClient(NyaaSite, WithBaseURL(server.URL))
+	ctx := context.Background()
 
-	info, err := api.GetTorrentInfo(12345)
+	info, err := client.GetTorrentInfo(ctx, 12345)
 	if err != nil {
 		t.Fatalf("Unexpected error in GetTorrentInfo: %v", err)
 	}
 	if info.Title != "Detailed Torrent Title" {
-		t.Errorf("Expected title 'Detailed Torrent Title', got '%s'", info.Title)
+		t.Errorf("Expected title 'Detailed Torrent Title', got %q", info.Title)
 	}
 	if info.Uploader != "UploaderName" {
-		t.Errorf("Expected uploader 'UploaderName', got '%s'", info.Uploader)
+		t.Errorf("Expected uploader 'UploaderName', got %q", info.Uploader)
 	}
-	if len(info.Comments) != 1 {
-		t.Fatalf("Expected 1 comment, got %d", len(info.Comments))
+	if info.Seeders != 50 || info.Leechers != 10 || info.Completed != 200 {
+		t.Errorf("Unexpected peer stats: S=%d L=%d C=%d", info.Seeders, info.Leechers, info.Completed)
 	}
-	if info.Comments[0].Text != "Great release!" {
-		t.Errorf("Expected comment 'Great release!', got '%s'", info.Comments[0].Text)
-	}
-
-	dict := info.ToDict()
-	if dict["title"] != "Detailed Torrent Title" {
-		t.Errorf("Expected dict title 'Detailed Torrent Title', got %v", dict["title"])
+	if len(info.Comments) != 1 || info.Comments[0].Text != "Great release!" {
+		t.Errorf("Unexpected comments: %+v", info.Comments)
 	}
 
-	_, err404 := api.GetTorrentInfo(999)
-	if err404 != ErrNotFound {
+	_, err404 := client.GetTorrentInfo(ctx, 999)
+	if !errors.Is(err404, ErrNotFound) {
 		t.Errorf("Expected ErrNotFound on 404, got %v", err404)
 	}
 
-	_, err500 := api.GetTorrentInfo(500)
-	if err500 == nil {
+	if _, err500 := client.GetTorrentInfo(ctx, 500); err500 == nil {
 		t.Error("Expected error on status 500")
 	}
 }
 
-func TestModels_Constructor(t *testing.T) {
-	apiNyaa := NewNyaaSiAPI(false)
-	if apiNyaa.isSukebei {
-		t.Error("Expected Nyaa API flag false")
-	}
-	apiSukebei := NewNyaaSiAPI(true)
-	if !apiSukebei.isSukebei {
-		t.Error("Expected Sukebei API flag true")
-	}
-}
-
-func TestModels_CategoryParsing(t *testing.T) {
-	// Test Nyaa categories
-	for mainID := 1; mainID <= 6; mainID++ {
-		for subID := 1; subID <= 4; subID++ {
-			cat := ParseCategory(mainID, subID, false)
-			if cat.IsSukebei() {
-				t.Error("Expected Nyaa category flag false")
-			}
-			_ = cat.GetMainCategoryName()
-			_ = cat.GetSubCategoryName()
-			_ = cat.GetMainCategoryID()
-			_ = cat.GetSubCategoryID()
-		}
+func TestClient_SiteAndDefaults(t *testing.T) {
+	nyaa := NewClient(NyaaSite)
+	if nyaa.Site().Name != "nyaa" {
+		t.Errorf("Expected site 'nyaa', got %q", nyaa.Site().Name)
 	}
 
-	// Test Sukebei categories
-	for mainID := 1; mainID <= 2; mainID++ {
-		for subID := 1; subID <= 5; subID++ {
-			cat := ParseCategory(mainID, subID, true)
-			if !cat.IsSukebei() {
-				t.Error("Expected Sukebei category flag true")
-			}
-		}
-	}
-}
-
-func TestModels_CategoryMapping(t *testing.T) {
-	nyaaCats := []string{"anime", "audio", "literature", "live_action", "pictures", "software"}
-	for _, c := range nyaaCats {
-		_ = MapCategory(c, "raw", false)
-	}
-	sukebeiCats := []string{"art", "real", "real_life"}
-	for _, c := range sukebeiCats {
-		_ = MapCategory(c, "videos", true)
-	}
-
-	if MapCategory("", "", false) != nil {
-		t.Error("Expected nil for empty category string")
-	}
-	if MapCategory("invalid", "invalid", false) != nil {
-		t.Error("Expected nil for invalid category string")
-	}
-}
-
-func TestModels_StringFormatting(t *testing.T) {
-	catMainOnly := DefaultCategory{MainName: "MainOnly"}
-	if catMainOnly.String() != "MainOnly" {
-		t.Errorf("Expected 'MainOnly', got '%s'", catMainOnly.String())
-	}
-	catSubOnly := DefaultCategory{SubName: "SubOnly"}
-	if catSubOnly.String() != "SubOnly" {
-		t.Errorf("Expected 'SubOnly', got '%s'", catSubOnly.String())
+	sukebei := NewClient(SukebeiSite, WithParser(NewHTMLParser(SukebeiSite)))
+	if sukebei.Site().Name != "sukebei" {
+		t.Errorf("Expected site 'sukebei', got %q", sukebei.Site().Name)
 	}
 }
