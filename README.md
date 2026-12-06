@@ -8,7 +8,7 @@ Scrapes **https://nyaa.si/** and **https://sukebei.nyaa.si/** directly.
 
 ### Features
 
-- **High Performance**: Built with Go 1.22+ for sub-millisecond overhead and minimal memory footprint.
+- **High Performance**: Built with Go 1.27.4 for sub-millisecond overhead and minimal memory footprint.
 - **Dual Scraper Support**: Seamlessly search both [nyaa.si](https://nyaa.si/) and [sukebei.nyaa.si](https://sukebei.nyaa.si/).
 - **Full REST Implementation**: Includes search, user uploads, and detailed torrent lookups.
 - **Standardized Output**: Returns consistent JSON schemas for easy integration: `{"count": X, "data": [...]}`.
@@ -78,24 +78,23 @@ Search for torrents uploaded by a specific user. Supports the same query paramet
 #### Component Architecture
 ```mermaid
 graph TD
-    Client["Client / Browser / REST Consumer"] -->|HTTP GET| Router["Go 1.22+ ServeMux Router"]
-    Router -->|CORS Middleware| CORS["CORS & OPTIONS Preflight Handler"]
-    CORS --> Handlers["HTTP Handlers (main.go)"]
-    
-    subgraph Handlers ["HTTP Handlers & Endpoints"]
-        H1["/ (Home & Health)"]
-        H2["/docs (Swagger UI)"]
-        H3["/nyaa & /sukebei (Search)"]
-        H4["/nyaa/id/{id} & /sukebei/id/{id} (Details)"]
-        H5["/nyaa/user/{user} & /sukebei/user/{user}"]
+    Client["Client / Browser / REST Consumer"] -->|HTTP GET| Middleware["CORS Middleware (internal/httpapi/middleware.go)"]
+    Middleware --> Router["ServeMux Router (internal/httpapi/handler.go)"]
+    Router --> Handlers["HTTP Handlers & Request Parser (internal/httpapi)"]
+    Handlers -->|Typed DTOs| Client
+
+    subgraph HTTP Layer ["internal/httpapi"]
+        Handlers --> ReqParser["ParseSearchRequest (request.go)"]
+        Handlers --> DTO["Typed JSON DTOs (dto.go)"]
+        Handlers -.->|depends on| SvcIface["TorrentService Interface (service.go)"]
     end
-    
-    Handlers -->|SearchRequest / ID| API["NyaaSiAPI Client (pkg/scraper/api.go)"]
-    API -->|HTTP Scraping GET| Target["Target Servers (nyaa.si / sukebei.nyaa.si)"]
-    Target -->|HTML Body| Parser["HTML Parser (pkg/scraper/parsers.go)"]
-    Parser -->|goquery Parsing| Models["Data Models (pkg/scraper/models.go)"]
-    Models -->|ToDict JSON| Handlers
-    Handlers -->|200 OK JSON| Client
+
+    subgraph Scraper Layer ["pkg/scraper"]
+        ScraperClient["Client (client.go)"] -.->|implements| SvcIface
+        ScraperClient -->|HTTP GET| Target["Target Servers (nyaa.si / sukebei.nyaa.si)"]
+        Target -->|HTML Stream| Parser["HTMLParser (parser.go)"]
+        Parser -->|Domain Models| Models["Models & Site Taxonomy (models.go, site.go)"]
+    end
 ```
 
 #### Request & Scraping Sequence
@@ -103,28 +102,32 @@ graph TD
 sequenceDiagram
     autonumber
     actor Client
-    participant Router as ServeMux Router
-    participant Handler as API Handler
-    participant Scraper as NyaaSiAPI
+    participant Router as internal/httpapi.Handler
+    participant Service as TorrentService (pkg/scraper.Client)
     participant Target as nyaa.si / sukebei.nyaa.si
-    participant Parser as HTML Parser
+    participant Parser as HTMLParser
 
     Client->>Router: GET /nyaa?q=sword&category=anime
-    Router->>Handler: handleSearchNyaa(w, r)
-    Handler->>Scraper: Search(SearchRequest)
-    Scraper->>Target: HTTP GET https://nyaa.si/?q=sword&c=1_2
-    Target-->>Scraper: 200 OK HTML Document
-    Scraper->>Parser: ParseTorrentList(goquery.Document)
-    Parser-->>Scraper: SearchResult ([]TorrentPreview)
-    Scraper-->>Handler: SearchResult
-    Handler-->>Client: 200 OK JSON {"count": X, "data": [...]}
+    Router->>Service: Search(ctx, SearchRequest)
+    Service->>Target: HTTP GET https://nyaa.si/?q=sword&c=1_0
+    Target-->>Service: 200 OK HTML Document
+    Service->>Parser: ParseTorrentList(io.Reader)
+    Parser-->>Service: SearchResult ([]TorrentPreview)
+    Service-->>Router: SearchResult
+    Router-->>Client: 200 OK JSON {"count": X, "data": [...]}
 ```
 
 #### Module Responsibilities
-- **[main.go](main.go)**: Web server initialization, Go 1.22 `ServeMux` path routing, CORS middleware, error helpers, and Swagger UI integration at `/docs`.
-- **[pkg/scraper/api.go](pkg/scraper/api.go)**: HTTP client for scraping `nyaa.si` and `sukebei.nyaa.si`, handling URL query encoding, and handling HTTP errors (404/500).
-- **[pkg/scraper/parsers.go](pkg/scraper/parsers.go)**: HTML DOM parsing powered by `goquery`, converting torrent tables and detailed torrent panels into structured Go structs.
-- **[pkg/scraper/models.go](pkg/scraper/models.go)**: Domain data models (`TorrentPreview`, `TorrentInfo`, `TorrentComment`), category mapping taxonomy, and JSON serializer helpers (`ToDict()`).
+- **[main.go](main.go)**: Minimal composition root wiring `scraper.Client` instances into `httpapi.Handler` and starting the `http.Server`.
+- **[internal/httpapi/service.go](internal/httpapi/service.go)**: Segregated consumer-side interfaces (`TorrentSearcher`, `TorrentFetcher`, `TorrentService`).
+- **[internal/httpapi/handler.go](internal/httpapi/handler.go)**: Route registration (`net/http.ServeMux`), shared search/detail handler logic, and Swagger UI integration at `/docs`.
+- **[internal/httpapi/request.go](internal/httpapi/request.go)**: HTTP query parameter parsing into `scraper.SearchRequest`.
+- **[internal/httpapi/dto.go](internal/httpapi/dto.go)**: Typed JSON response DTOs and mappers decoupled from domain models.
+- **[internal/httpapi/middleware.go](internal/httpapi/middleware.go)**: Global CORS middleware and `OPTIONS` preflight handling.
+- **[pkg/scraper/site.go](pkg/scraper/site.go)**: Data-driven `Site` configurations (`NyaaSite`, `SukebeiSite`), `Category`, and `CategoryTaxonomy` lookup tables.
+- **[pkg/scraper/models.go](pkg/scraper/models.go)**: Pure domain models (`SearchRequest`, `TorrentPreview`, `TorrentInfo`, `TorrentComment`) and sort/ordering value objects.
+- **[pkg/scraper/parser.go](pkg/scraper/parser.go)**: `Parser` interface and `goquery`-backed `HTMLParser` bound to a `Site`.
+- **[pkg/scraper/client.go](pkg/scraper/client.go)**: Context-aware scraping `Client` with injectable `HTTPDoer` and `Parser` via functional options.
 
 ---
 
