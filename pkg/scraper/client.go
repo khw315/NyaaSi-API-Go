@@ -100,7 +100,7 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (SearchResult, e
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
 		return SearchResult{}, nil
@@ -120,7 +120,7 @@ func (c *Client) GetTorrentInfo(ctx context.Context, torrentID int) (*TorrentInf
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, ErrNotFound

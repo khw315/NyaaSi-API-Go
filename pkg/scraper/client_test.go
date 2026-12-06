@@ -46,7 +46,7 @@ func TestClient_Search(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprintln(w, mockHTML)
+		_, _ = fmt.Fprintln(w, mockHTML)
 	}))
 	defer server.Close()
 
@@ -151,7 +151,7 @@ func TestClient_GetTorrentInfo(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusOK)
-		fmt.Fprintln(w, mockDetailHTML)
+		_, _ = fmt.Fprintln(w, mockDetailHTML)
 	}))
 	defer server.Close()
 
