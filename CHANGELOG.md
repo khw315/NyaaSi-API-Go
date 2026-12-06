@@ -2,8 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [2.1.0] - 2026-12-06
+
+### Added
+- Added configurable `PORT` environment variable support (defaults to `88`) and `ReadHeaderTimeout` hardening on the HTTP server.
+- Added data-driven `Site` and `CategoryTaxonomy` types (`NyaaSite`, `SukebeiSite`), injectable `HTTPDoer` and `Parser` interfaces, functional client options (`WithBaseURL`, `WithHTTPClient`, `WithParser`, `WithUserAgent`), and `context.Context` propagation in `pkg/scraper`.
+- Added segregated HTTP API layer (`internal/httpapi`) with typed JSON response DTOs and consumer-side `TorrentService` interfaces.
+
+### Changed
+- Upgraded Go toolchain, Docker builder image, and CI workflows to Go 1.27.4.
+- Refactored `pkg/scraper` and `main.go` to follow SOLID and idiomatic Go OOP principles (**breaking for direct Go importers of `pkg/scraper`**; all HTTP REST endpoints and JSON responses remain 100% backward compatible).
+
+### Fixed
+- Fixed CSS attribute selector quoting in the torrent detail HTML parser (`a[href^="/download/"]`, `a[href^="magnet:"]`, `a[href^="/user/"]`) so download links, magnet links, and comment usernames are extracted reliably.
 
 ## [2.0.0] - 2026-08-16
 
@@ -26,3 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixes
 - **CORS Support**: Added global CORS middleware supporting `OPTIONS` preflight requests and `Access-Control-Allow-Origin: *`.
 - **Endpoint Parity**: Corrected `handleGetSukebeiID` handler call to target `sukebeiAPI` scraper.
+
+[Unreleased]: https://github.com/khw315/NyaaSi-API-Go/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/khw315/NyaaSi-API-Go/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/khw315/NyaaSi-API-Go/releases/tag/v2.0.0
