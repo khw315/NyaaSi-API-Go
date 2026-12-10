@@ -10,10 +10,11 @@ Scrapes **https://nyaa.si/** and **https://sukebei.nyaa.si/** directly.
 
 - **High Performance**: Built with Go 1.27.4 for sub-millisecond overhead and minimal memory footprint.
 - **Dual Scraper Support**: Seamlessly search both [nyaa.si](https://nyaa.si/) and [sukebei.nyaa.si](https://sukebei.nyaa.si/).
-- **Full REST Implementation**: Includes search, user uploads, and detailed torrent lookups.
+- **Full REST Implementation**: Includes search (with trust filtering), user uploads, detailed torrent lookups, and `/health` liveness check.
+- **Built-in TTL Caching**: Bounded pure-Go in-memory cache (`CACHE_TTL`, default `15m`) to lower latency and reduce upstream load.
 - **Standardized Output**: Returns consistent JSON schemas for easy integration: `{"count": X, "data": [...]}`.
 - **Interactive Documentation**: Built-in Swagger UI at `/docs`.
-- **Microservice Ready**: Multi-stage lightweight Docker image (`alpine`).
+- **Microservice Ready**: Multi-stage lightweight Docker image (`alpine`) with `HEALTHCHECK`, mirror URL overrides, and graceful shutdown.
 
 ---
 
@@ -34,7 +35,17 @@ The simplest way to get the API up and running is by using Docker or Docker Comp
    ```
 3. **Access the API**:
    - **Documentation**: [http://localhost:8383/docs](http://localhost:8383/docs)
+   - **Health Check**: [http://localhost:8383/health](http://localhost:8383/health)
    - **Base URL**: `http://localhost:8383`
+
+#### Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `88` | HTTP server listen port inside the container/process. |
+| `CACHE_TTL` | `15m` | In-memory TTL cache duration (e.g., `15m`, `2m`, `0` to disable). |
+| `NYAA_BASE_URL` | `https://nyaa.si` | Optional override for a Nyaa mirror or proxy URL. |
+| `SUKEBEI_BASE_URL` | `https://sukebei.nyaa.si` | Optional override for a Sukebei mirror or proxy URL. |
 
 ---
 
@@ -48,12 +59,13 @@ The simplest way to get the API up and running is by using Docker or Docker Comp
 | `q` | `str` | The search query string. | `Sword Art Online` |
 | `category` | `str` | Main category filter (see Taxonomy table). | `anime` |
 | `sub_category` | `str` | Detailed subcategory filter. | `english` |
+| `filter` | `str` | Trust filter: `none`, `no_remakes`, `trusted_only` (or `0`, `1`, `2`). | `trusted_only` |
 | `sort` | `str` | Sort by: `comments`, `size`, `date`, `seeders`, `leechers`, `downloads`. | `seeders` |
 | `order` | `str` | Sorting order: `asc` or `desc`. | `desc` |
 | `page` | `int` | Pagination page number. | `1` |
 
 ```bash
-curl "http://localhost:8383/nyaa?q=Sword+Art+Online&category=anime&sub_category=english&sort=seeders&order=desc"
+curl "http://localhost:8383/nyaa?q=Sword+Art+Online&category=anime&sub_category=english&filter=trusted_only&sort=seeders&order=desc"
 ```
 
 ```json
@@ -116,7 +128,35 @@ curl "http://localhost:8383/nyaa/id/1234567"
 Search for torrents uploaded by a specific user. Supports the same query parameters and returns the same JSON schema as global search.
 
 ```bash
-curl "http://localhost:8383/nyaa/user/SubsPlease?q=1080p&sort=date&order=desc"
+curl "http://localhost:8383/nyaa/user/SubsPlease?q=1080p&filter=no_remakes&sort=date&order=desc"
+```
+
+#### Health Check
+`GET /health`
+
+Returns service liveness status without scraping upstream sites.
+
+```bash
+curl "http://localhost:8383/health"
+```
+
+```json
+{
+  "status": "ok"
+}
+```
+
+#### Error Responses
+All errors return a consistent JSON payload (`{"detail": "..."}`):
+
+- `404 Not Found`: No matching torrents found or torrent ID does not exist.
+- `502 Bad Gateway`: Upstream site (`nyaa.si` / `sukebei.nyaa.si`) returned an error or could not be reached.
+- `504 Gateway Timeout`: Upstream request timed out.
+
+```json
+{
+  "detail": "Upstream request timed out"
+}
 ```
 
 ---
@@ -132,57 +172,75 @@ curl "http://localhost:8383/nyaa/user/SubsPlease?q=1080p&sort=date&order=desc"
 
 ### System Architecture & Data Flow
 
-#### Component Architecture
+<details>
+<summary><strong>Component Architecture</strong></summary>
+
 ```mermaid
 graph TD
     Client["Client / Browser / REST Consumer"] -->|HTTP GET| Middleware["CORS Middleware (internal/httpapi/middleware.go)"]
     Middleware --> Router["ServeMux Router (internal/httpapi/handler.go)"]
-    Router --> Handlers["HTTP Handlers & Request Parser (internal/httpapi)"]
-    Handlers -->|Typed DTOs| Client
+    Router --> Handlers["HTTP Handlers & Health Endpoint (internal/httpapi)"]
+    Handlers -->|Typed DTOs / 404, 502, 504| Client
 
     subgraph HTTP Layer ["internal/httpapi"]
         Handlers --> ReqParser["ParseSearchRequest (request.go)"]
         Handlers --> DTO["Typed JSON DTOs (dto.go)"]
         Handlers -.->|depends on| SvcIface["TorrentService Interface (service.go)"]
+        Cache["CachedTorrentService (cache.go)"] -.->|decorates| SvcIface
     end
 
     subgraph Scraper Layer ["pkg/scraper"]
         ScraperClient["Client (client.go)"] -.->|implements| SvcIface
-        ScraperClient -->|HTTP GET| Target["Target Servers (nyaa.si / sukebei.nyaa.si)"]
+        Cache -->|cache miss| ScraperClient
+        ScraperClient -->|HTTP GET| Target["Target Servers / Mirrors (nyaa.si / sukebei.nyaa.si)"]
         Target -->|HTML Stream| Parser["HTMLParser (parser.go)"]
-        Parser -->|Domain Models| Models["Models & Site Taxonomy (models.go, site.go)"]
+        Parser -->|Domain Models| Models["Models, Filter & Taxonomy (models.go, site.go)"]
     end
 ```
 
-#### Request & Scraping Sequence
+</details>
+
+<details>
+<summary><strong>Request &amp; Scraping Sequence</strong></summary>
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor Client
     participant Router as internal/httpapi.Handler
-    participant Service as TorrentService (pkg/scraper.Client)
+    participant Cache as CachedTorrentService
+    participant Service as pkg/scraper.Client
     participant Target as nyaa.si / sukebei.nyaa.si
     participant Parser as HTMLParser
 
-    Client->>Router: GET /nyaa?q=sword&category=anime
-    Router->>Service: Search(ctx, SearchRequest)
-    Service->>Target: HTTP GET https://nyaa.si/?q=sword&c=1_0
-    Target-->>Service: 200 OK HTML Document
-    Service->>Parser: ParseTorrentList(io.Reader)
-    Parser-->>Service: SearchResult ([]TorrentPreview)
-    Service-->>Router: SearchResult
+    Client->>Router: GET /nyaa?q=sword&category=anime&filter=trusted_only
+    Router->>Cache: Search(ctx, SearchRequest)
+    alt Cache Hit (within CACHE_TTL)
+        Cache-->>Router: Cached SearchResult
+    else Cache Miss
+        Cache->>Service: Search(ctx, SearchRequest)
+        Service->>Target: HTTP GET https://nyaa.si/?c=1_0&f=2&p=1&q=sword
+        Target-->>Service: 200 OK HTML Document
+        Service->>Parser: ParseTorrentList(io.Reader)
+        Parser-->>Service: SearchResult ([]TorrentPreview)
+        Service-->>Cache: SearchResult
+        Cache-->>Router: SearchResult (stored with TTL)
+    end
     Router-->>Client: 200 OK JSON {"count": X, "data": [...]}
 ```
 
+</details>
+
 #### Module Responsibilities
-- **[main.go](main.go)**: Minimal composition root wiring `scraper.Client` instances into `httpapi.Handler` and starting the `http.Server`.
+- **[main.go](main.go)**: Composition root loading environment configuration (`PORT`, `CACHE_TTL`, `NYAA_BASE_URL`, `SUKEBEI_BASE_URL`), wiring `scraper.Client` and `httpapi.CachedTorrentService` into `httpapi.Handler`, and running `http.Server` with graceful shutdown.
 - **[internal/httpapi/service.go](internal/httpapi/service.go)**: Segregated consumer-side interfaces (`TorrentSearcher`, `TorrentFetcher`, `TorrentService`).
-- **[internal/httpapi/handler.go](internal/httpapi/handler.go)**: Route registration (`net/http.ServeMux`), shared search/detail handler logic, and Swagger UI integration at `/docs`.
-- **[internal/httpapi/request.go](internal/httpapi/request.go)**: HTTP query parameter parsing into `scraper.SearchRequest`.
+- **[internal/httpapi/cache.go](internal/httpapi/cache.go)**: Bounded in-memory TTL cache decorator (`CachedTorrentService`) wrapping `TorrentService`.
+- **[internal/httpapi/handler.go](internal/httpapi/handler.go)**: Route registration (`net/http.ServeMux`), `/health` liveness endpoint, shared search/detail handler logic with `404`/`502`/`504` error mapping, and Swagger UI integration at `/docs`.
+- **[internal/httpapi/request.go](internal/httpapi/request.go)**: HTTP query parameter parsing (`q`, `category`, `sub_category`, `filter`, `sort`, `order`, `page`) into `scraper.SearchRequest`.
 - **[internal/httpapi/dto.go](internal/httpapi/dto.go)**: Typed JSON response DTOs and mappers decoupled from domain models.
 - **[internal/httpapi/middleware.go](internal/httpapi/middleware.go)**: Global CORS middleware and `OPTIONS` preflight handling.
 - **[pkg/scraper/site.go](pkg/scraper/site.go)**: Data-driven `Site` configurations (`NyaaSite`, `SukebeiSite`), `Category`, and `CategoryTaxonomy` lookup tables.
-- **[pkg/scraper/models.go](pkg/scraper/models.go)**: Pure domain models (`SearchRequest`, `TorrentPreview`, `TorrentInfo`, `TorrentComment`) and sort/ordering value objects.
+- **[pkg/scraper/models.go](pkg/scraper/models.go)**: Pure domain models (`SearchRequest`, `TorrentPreview`, `TorrentInfo`, `TorrentComment`) and filter/sort/ordering value objects.
 - **[pkg/scraper/parser.go](pkg/scraper/parser.go)**: `Parser` interface and `goquery`-backed `HTMLParser` bound to a `Site`.
 - **[pkg/scraper/client.go](pkg/scraper/client.go)**: Context-aware scraping `Client` with injectable `HTTPDoer` and `Parser` via functional options.
 

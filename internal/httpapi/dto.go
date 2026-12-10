@@ -21,6 +21,11 @@ type ErrorResponse struct {
 	Detail string `json:"detail"`
 }
 
+// HealthResponse is the JSON payload returned by GET /health.
+type HealthResponse struct {
+	Status string `json:"status"`
+}
+
 // TorrentPreviewResponse is the JSON representation of a single search result row.
 type TorrentPreviewResponse struct {
 	Category  string `json:"category"`

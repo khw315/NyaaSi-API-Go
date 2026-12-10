@@ -13,7 +13,8 @@ RUN go mod download
 COPY . .
 
 # Build static Go binary
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s" -o nyaa-api .
+ARG VERSION=2.2.0
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s -X main.version=${VERSION}" -o nyaa-api .
 
 # ──────────────────────────────────────────────────────────────
 # Final stage: minimal runtime environment
@@ -36,5 +37,8 @@ COPY --from=builder /app/nyaa-api /app/nyaa-api
 USER appuser
 
 EXPOSE 88
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD wget --spider -q http://127.0.0.1:88/health || exit 1
 
 CMD ["/app/nyaa-api"]
