@@ -5,6 +5,9 @@ services:
     container_name: nyaa-api-server
     ports:
       - "8383:88"
+    env_file:
+      - path: .env
+        required: false
     restart: unless-stopped
     dns:
       - 9.9.9.9
