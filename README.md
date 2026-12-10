@@ -143,7 +143,9 @@ curl "http://localhost:8383/nyaa/user/SubsPlease?q=1080p&sort=date&order=desc"
 
 ### System Architecture & Data Flow
 
-#### Component Architecture
+<details>
+<summary><strong>Component Architecture</strong></summary>
+
 ```mermaid
 graph TD
     Client["Client / Browser / REST Consumer"] -->|HTTP GET| Middleware["CORS Middleware (internal/httpapi/middleware.go)"]
@@ -165,7 +167,11 @@ graph TD
     end
 ```
 
-#### Request & Scraping Sequence
+</details>
+
+<details>
+<summary><strong>Request &amp; Scraping Sequence</strong></summary>
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -184,6 +190,8 @@ sequenceDiagram
     Service-->>Router: SearchResult
     Router-->>Client: 200 OK JSON {"count": X, "data": [...]}
 ```
+
+</details>
 
 #### Module Responsibilities
 - **[main.go](main.go)**: Minimal composition root wiring `scraper.Client` instances into `httpapi.Handler` and starting the `http.Server`.
