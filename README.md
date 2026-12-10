@@ -64,7 +64,7 @@ The simplest way to get the API up and running is by using Docker or Docker Comp
 | `page` | `int` | Pagination page number. | `1` |
 
 ```bash
-curl "http://localhost:8383/nyaa?q=Sword+Art+Online&category=anime&sub_category=english&sort=seeders&order=desc"
+curl "http://localhost:8383/nyaa?q=Sword+Art+Online&category=anime&sub_category=english&filter=trusted_only&sort=seeders&order=desc"
 ```
 
 ```json
@@ -127,7 +127,35 @@ curl "http://localhost:8383/nyaa/id/1234567"
 Search for torrents uploaded by a specific user. Supports the same query parameters and returns the same JSON schema as global search.
 
 ```bash
-curl "http://localhost:8383/nyaa/user/SubsPlease?q=1080p&sort=date&order=desc"
+curl "http://localhost:8383/nyaa/user/SubsPlease?q=1080p&filter=no_remakes&sort=date&order=desc"
+```
+
+#### Health Check
+`GET /health`
+
+Returns service liveness status without scraping upstream sites.
+
+```bash
+curl "http://localhost:8383/health"
+```
+
+```json
+{
+  "status": "ok"
+}
+```
+
+#### Error Responses
+All errors return a consistent JSON payload (`{"detail": "..."}`):
+
+- `404 Not Found`: No matching torrents found or torrent ID does not exist.
+- `502 Bad Gateway`: Upstream site (`nyaa.si` / `sukebei.nyaa.si`) returned an error or could not be reached.
+- `504 Gateway Timeout`: Upstream request timed out.
+
+```json
+{
+  "detail": "Upstream request timed out"
+}
 ```
 
 ---
