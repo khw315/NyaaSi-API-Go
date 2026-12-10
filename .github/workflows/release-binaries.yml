@@ -1,0 +1,85 @@
+name: Build and Publish Release Binaries
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing release tag to build and attach binaries to (e.g., v2.2.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+
+      - name: Build cross-platform release archives
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          OUT="dist"
+          rm -rf "$OUT" && mkdir -p "$OUT"
+
+          TARGETS=(
+            "linux amd64"
+            "linux arm64"
+            "darwin amd64"
+            "darwin arm64"
+            "windows amd64"
+          )
+
+          for target in "${TARGETS[@]}"; do
+            read -r GOOS GOARCH <<< "$target"
+            BIN="nyaa-api"
+            if [ "$GOOS" = "windows" ]; then
+              BIN="nyaa-api.exe"
+            fi
+
+            STAGE="${OUT}/stage_${GOOS}_${GOARCH}"
+            mkdir -p "$STAGE"
+
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+              go build -trimpath -ldflags="-w -s -X main.version=${VERSION}" -o "${STAGE}/${BIN}" .
+
+            cp README.md LICENSE "$STAGE/"
+
+            if [ "$GOOS" = "windows" ]; then
+              (cd "$STAGE" && zip -q "../nyaasi-api-go_${TAG}_${GOOS}_${GOARCH}.zip" "$BIN" README.md LICENSE)
+            else
+              tar -czf "${OUT}/nyaasi-api-go_${TAG}_${GOOS}_${GOARCH}.tar.gz" -C "$STAGE" "$BIN" README.md LICENSE
+            fi
+
+            rm -rf "$STAGE"
+          done
+
+          (cd "$OUT" && sha256sum nyaasi-api-go_${TAG}_* > checksums.txt)
+          ls -lh "$OUT"
+
+      - name: Upload binaries to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist/nyaasi-api-go_${TAG}_* dist/checksums.txt --clobber
