@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-10
+
 ### Added
 - Added `filter` query parameter (`none`, `no_remakes`, `trusted_only`, or `0`, `1`, `2`) on search endpoints (`GET /nyaa`, `GET /sukebei`, and user search routes) backed by `scraper.ParseFilter`.
 - Added bounded in-memory TTL cache (`httpapi.CachedTorrentService`) configurable via `CACHE_TTL` (defaults to `15m`; set `0` to disable).
@@ -58,6 +60,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CORS Support**: Added global CORS middleware supporting `OPTIONS` preflight requests and `Access-Control-Allow-Origin: *`.
 - **Endpoint Parity**: Corrected `handleGetSukebeiID` handler call to target `sukebeiAPI` scraper.
 
-[Unreleased]: https://github.com/khw315/NyaaSi-API-Go/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/khw315/NyaaSi-API-Go/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/khw315/NyaaSi-API-Go/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/khw315/NyaaSi-API-Go/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/khw315/NyaaSi-API-Go/releases/tag/v2.0.0
