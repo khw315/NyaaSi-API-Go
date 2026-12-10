@@ -38,6 +38,13 @@ The simplest way to get the API up and running is by using Docker or Docker Comp
    - **Health Check**: [http://localhost:8383/health](http://localhost:8383/health)
    - **Base URL**: `http://localhost:8383`
 
+**Option B: Pre-built Binary (No Docker Required)**
+1. Download the archive for your OS/architecture (`linux`, `darwin`, or `windows`) from the [GitHub Releases](https://github.com/khw315/NyaaSi-API-Go/releases) page.
+2. Extract and run the binary:
+   ```bash
+   PORT=8383 ./nyaa-api
+   ```
+
 #### Environment Variables
 
 | Variable | Default | Description |
