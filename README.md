@@ -10,10 +10,11 @@ Scrapes **https://nyaa.si/** and **https://sukebei.nyaa.si/** directly.
 
 - **High Performance**: Built with Go 1.27.4 for sub-millisecond overhead and minimal memory footprint.
 - **Dual Scraper Support**: Seamlessly search both [nyaa.si](https://nyaa.si/) and [sukebei.nyaa.si](https://sukebei.nyaa.si/).
-- **Full REST Implementation**: Includes search, user uploads, and detailed torrent lookups.
+- **Full REST Implementation**: Includes search (with trust filtering), user uploads, detailed torrent lookups, and `/health` liveness check.
+- **Built-in TTL Caching**: Bounded pure-Go in-memory cache (`CACHE_TTL`, default `15m`) to lower latency and reduce upstream load.
 - **Standardized Output**: Returns consistent JSON schemas for easy integration: `{"count": X, "data": [...]}`.
 - **Interactive Documentation**: Built-in Swagger UI at `/docs`.
-- **Microservice Ready**: Multi-stage lightweight Docker image (`alpine`).
+- **Microservice Ready**: Multi-stage lightweight Docker image (`alpine`) with `HEALTHCHECK`, mirror URL overrides, and graceful shutdown.
 
 ---
 

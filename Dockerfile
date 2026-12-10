@@ -13,8 +13,8 @@ RUN go mod download
 COPY . .
 
 # Build static Go binary
-ARG APP_VERSION=2.2.0
-RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s -X main.version=${APP_VERSION}" -o nyaa-api .
+ARG VERSION=2.2.0
+RUN CGO_ENABLED=0 GOOS=linux go build -ldflags="-w -s -X main.version=${VERSION}" -o nyaa-api .
 
 # ──────────────────────────────────────────────────────────────
 # Final stage: minimal runtime environment

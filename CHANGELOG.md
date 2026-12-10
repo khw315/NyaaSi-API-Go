@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Mapped upstream scraping errors to `502 Bad Gateway` and upstream timeouts (`context.DeadlineExceeded`) to `504 Gateway Timeout`, reserving `404 Not Found` for missing torrents and empty search results.
 - Added HTTP server `ReadTimeout`, `WriteTimeout`, `IdleTimeout`, and graceful shutdown handling for `SIGINT`/`SIGTERM` in `main.go`.
-- Synchronized API version reporting via `httpapi.WithVersion` and build-time `-ldflags` (`APP_VERSION` in `Dockerfile`), and regenerated Swagger docs.
+- Synchronized API version reporting via `httpapi.WithVersion` and build-time `-ldflags` (`VERSION` build arg in `Dockerfile`), and regenerated Swagger docs.
 
 ### Security
 - Upgraded Go module dependencies (`golang.org/x/net`, `golang.org/x/tools`, `github.com/PuerkitoBio/goquery`, `github.com/swaggo/swag`, and transitive OpenAPI packages) to resolve reported moderate vulnerabilities.
