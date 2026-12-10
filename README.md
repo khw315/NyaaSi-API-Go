@@ -52,15 +52,72 @@ The simplest way to get the API up and running is by using Docker or Docker Comp
 | `order` | `str` | Sorting order: `asc` or `desc`. | `desc` |
 | `page` | `int` | Pagination page number. | `1` |
 
+```bash
+curl "http://localhost:8383/nyaa?q=Sword+Art+Online&category=anime&sub_category=english&sort=seeders&order=desc"
+```
+
+```json
+{
+  "count": 75,
+  "data": [
+    {
+      "category": "Anime - English-translated",
+      "title": "[SubsPlease] Sword Art Online - 01 (1080p) [ABC12345].mkv",
+      "link": "https://nyaa.si/view/1234567",
+      "torrent": "https://nyaa.si/download/1234567.torrent",
+      "magnet": "magnet:?xt=urn:btih:...",
+      "size": "1.4 GiB",
+      "time": "2024-01-15 12:30",
+      "seeders": 420,
+      "leechers": 18,
+      "downloads": 15200
+    }
+  ]
+}
+```
+
 #### Torrent Lookup
 `GET /nyaa/id/{torrent_id}` or `GET /sukebei/id/{torrent_id}`
 
-Fetches full details including description, magnet link, hash, and file structure.
+Fetches full details including description, magnet link, hash, and comments.
+
+```bash
+curl "http://localhost:8383/nyaa/id/1234567"
+```
+
+```json
+{
+  "title": "[SubsPlease] Sword Art Online - 01 (1080p) [ABC12345].mkv",
+  "description": "1080p English-translated release.",
+  "category": "Anime - English-translated",
+  "size": "1.4 GiB",
+  "date": "2024-01-15 12:30:00",
+  "uploader": "SubsPlease",
+  "seeders": 420,
+  "leechers": 18,
+  "completed": 15200,
+  "information": "https://subsplease.org",
+  "hash": "0123456789abcdef0123456789abcdef01234567",
+  "download_link": "https://nyaa.si/download/1234567.torrent",
+  "magnet_link": "magnet:?xt=urn:btih:...",
+  "comments": [
+    {
+      "user": "viewer01",
+      "date": "2024-01-15 13:05:12",
+      "text": "Thanks for the release!"
+    }
+  ]
+}
+```
 
 #### User Search
 `GET /nyaa/user/{user_name}` or `GET /sukebei/user/{user_name}`
 
-Search for torrents uploaded by a specific user. Supports the same query parameters as global search.
+Search for torrents uploaded by a specific user. Supports the same query parameters and returns the same JSON schema as global search.
+
+```bash
+curl "http://localhost:8383/nyaa/user/SubsPlease?q=1080p&sort=date&order=desc"
+```
 
 ---
 
