@@ -1,4 +1,102 @@
 basePath: /
+definitions:
+  httpapi.CommentResponse:
+    properties:
+      date:
+        type: string
+      text:
+        type: string
+      user:
+        type: string
+    type: object
+  httpapi.ErrorResponse:
+    properties:
+      detail:
+        type: string
+    type: object
+  httpapi.HealthResponse:
+    properties:
+      status:
+        type: string
+    type: object
+  httpapi.HomeResponse:
+    properties:
+      docs:
+        type: string
+      github:
+        type: string
+      license:
+        type: string
+      message:
+        type: string
+      version:
+        type: string
+    type: object
+  httpapi.SearchResponse:
+    properties:
+      count:
+        type: integer
+      data:
+        items:
+          $ref: '#/definitions/httpapi.TorrentPreviewResponse'
+        type: array
+    type: object
+  httpapi.TorrentInfoResponse:
+    properties:
+      category:
+        type: string
+      comments:
+        items:
+          $ref: '#/definitions/httpapi.CommentResponse'
+        type: array
+      completed:
+        type: integer
+      date:
+        type: string
+      description:
+        type: string
+      download_link:
+        type: string
+      hash:
+        type: string
+      information:
+        type: string
+      leechers:
+        type: integer
+      magnet_link:
+        type: string
+      seeders:
+        type: integer
+      size:
+        type: string
+      title:
+        type: string
+      uploader:
+        type: string
+    type: object
+  httpapi.TorrentPreviewResponse:
+    properties:
+      category:
+        type: string
+      downloads:
+        type: integer
+      leechers:
+        type: integer
+      link:
+        type: string
+      magnet:
+        type: string
+      seeders:
+        type: integer
+      size:
+        type: string
+      time:
+        type: string
+      title:
+        type: string
+      torrent:
+        type: string
+    type: object
 info:
   contact: {}
   description: (Unofficial) Nyaa & Sukebei API built with Go
@@ -6,7 +104,7 @@ info:
     name: GPL-3.0 License
     url: https://github.com/khw315/NyaaSi-API-Go/blob/master/LICENSE
   title: Nyaa-API
-  version: 1.0.0
+  version: 2.2.0
 paths:
   /:
     get:
@@ -17,10 +115,21 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/httpapi.HomeResponse'
       summary: Home
+      tags:
+      - Home
+  /health:
+    get:
+      description: Returns service liveness status without scraping upstream sites.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.HealthResponse'
+      summary: Health Check
       tags:
       - Home
   /nyaa:
@@ -42,6 +151,11 @@ paths:
         example: english
         in: query
         name: sub_category
+        type: string
+      - description: Filter torrents by trust level (none, no_remakes, trusted_only).
+        example: trusted_only
+        in: query
+        name: filter
         type: string
       - description: Sort torrents by attribute (comments, size, date, seeders, leechers,
           downloads).
@@ -65,14 +179,19 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/httpapi.SearchResponse'
         "404":
           description: Not Found
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
       summary: Nyaa Category Search
       tags:
       - Search
@@ -92,14 +211,19 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/httpapi.TorrentInfoResponse'
         "404":
           description: Not Found
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
       summary: Nyaa Id Search
       tags:
       - ID Search
@@ -125,6 +249,10 @@ paths:
         in: query
         name: sub_category
         type: string
+      - description: Filter torrents by trust level (none, no_remakes, trusted_only).
+        in: query
+        name: filter
+        type: string
       - description: Sort torrents by attribute.
         in: query
         name: sort
@@ -144,14 +272,19 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/httpapi.SearchResponse'
         "404":
           description: Not Found
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
       summary: Nyaa User Search
       tags:
       - User Search
@@ -175,6 +308,11 @@ paths:
         in: query
         name: sub_category
         type: string
+      - description: Filter torrents by trust level (none, no_remakes, trusted_only).
+        example: trusted_only
+        in: query
+        name: filter
+        type: string
       - description: Sort torrents by attribute (comments, size, date, seeders, leechers,
           downloads).
         example: downloads
@@ -197,14 +335,19 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/httpapi.SearchResponse'
         "404":
           description: Not Found
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
       summary: Sukebei Category Search
       tags:
       - Search
@@ -224,14 +367,19 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/httpapi.TorrentInfoResponse'
         "404":
           description: Not Found
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
       summary: Sukebei Id Search
       tags:
       - ID Search
@@ -257,6 +405,10 @@ paths:
         in: query
         name: sub_category
         type: string
+      - description: Filter torrents by trust level (none, no_remakes, trusted_only).
+        in: query
+        name: filter
+        type: string
       - description: Sort torrents by attribute.
         in: query
         name: sort
@@ -276,14 +428,19 @@ paths:
         "200":
           description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/httpapi.SearchResponse'
         "404":
           description: Not Found
           schema:
-            additionalProperties:
-              type: string
-            type: object
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "504":
+          description: Gateway Timeout
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
       summary: Sukebei User Search
       tags:
       - User Search

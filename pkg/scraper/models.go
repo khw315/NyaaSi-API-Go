@@ -25,6 +25,23 @@ const (
 	FilterTrustedOnly
 )
 
+var filterLookup = map[string]Filter{
+	"0":            FilterNone,
+	"none":         FilterNone,
+	"1":            FilterNoRemakes,
+	"no_remakes":   FilterNoRemakes,
+	"no-remakes":   FilterNoRemakes,
+	"2":            FilterTrustedOnly,
+	"trusted_only": FilterTrustedOnly,
+	"trusted-only": FilterTrustedOnly,
+}
+
+// ParseFilter parses a case-insensitive filter name or numeric code into a Filter value.
+func ParseFilter(raw string) (Filter, bool) {
+	f, ok := filterLookup[strings.ToLower(strings.TrimSpace(raw))]
+	return f, ok
+}
+
 // Ordering specifies ascending or descending sort direction.
 type Ordering string
 

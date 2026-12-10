@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Added `filter` query parameter (`none`, `no_remakes`, `trusted_only`, or `0`, `1`, `2`) on search endpoints (`GET /nyaa`, `GET /sukebei`, and user search routes) backed by `scraper.ParseFilter`.
+- Added bounded in-memory TTL cache (`httpapi.CachedTorrentService`) configurable via `CACHE_TTL` (defaults to `15m`; set `0` to disable).
+- Added `NYAA_BASE_URL` and `SUKEBEI_BASE_URL` environment variables for configuring mirror or proxy base URLs.
+- Added `GET /health` liveness endpoint (`{"status":"ok"}`) and Docker `HEALTHCHECK` instruction.
+- Added `curl` request examples, sample JSON responses, and environment variable documentation to `README.md`.
+
+### Changed
+- Mapped upstream scraping errors to `502 Bad Gateway` and upstream timeouts (`context.DeadlineExceeded`) to `504 Gateway Timeout`, reserving `404 Not Found` for missing torrents and empty search results.
+- Added HTTP server `ReadTimeout`, `WriteTimeout`, `IdleTimeout`, and graceful shutdown handling for `SIGINT`/`SIGTERM` in `main.go`.
+- Synchronized API version reporting via `httpapi.WithVersion` and build-time `-ldflags` (`APP_VERSION` in `Dockerfile`), and regenerated Swagger docs.
+
+### Security
+- Upgraded Go module dependencies (`golang.org/x/net`, `golang.org/x/tools`, `github.com/PuerkitoBio/goquery`, `github.com/swaggo/swag`, and transitive OpenAPI packages) to resolve reported moderate vulnerabilities.
+
 ## [2.1.0] - 2026-12-06
 
 ### Added

@@ -34,7 +34,17 @@ The simplest way to get the API up and running is by using Docker or Docker Comp
    ```
 3. **Access the API**:
    - **Documentation**: [http://localhost:8383/docs](http://localhost:8383/docs)
+   - **Health Check**: [http://localhost:8383/health](http://localhost:8383/health)
    - **Base URL**: `http://localhost:8383`
+
+#### Environment Variables
+
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `PORT` | `88` | HTTP server listen port inside the container/process. |
+| `CACHE_TTL` | `15m` | In-memory TTL cache duration (e.g., `15m`, `2m`, `0` to disable). |
+| `NYAA_BASE_URL` | `https://nyaa.si` | Optional override for a Nyaa mirror or proxy URL. |
+| `SUKEBEI_BASE_URL` | `https://sukebei.nyaa.si` | Optional override for a Sukebei mirror or proxy URL. |
 
 ---
 
@@ -48,6 +58,7 @@ The simplest way to get the API up and running is by using Docker or Docker Comp
 | `q` | `str` | The search query string. | `Sword Art Online` |
 | `category` | `str` | Main category filter (see Taxonomy table). | `anime` |
 | `sub_category` | `str` | Detailed subcategory filter. | `english` |
+| `filter` | `str` | Trust filter: `none`, `no_remakes`, `trusted_only` (or `0`, `1`, `2`). | `trusted_only` |
 | `sort` | `str` | Sort by: `comments`, `size`, `date`, `seeders`, `leechers`, `downloads`. | `seeders` |
 | `order` | `str` | Sorting order: `asc` or `desc`. | `desc` |
 | `page` | `int` | Pagination page number. | `1` |

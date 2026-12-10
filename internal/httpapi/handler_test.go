@@ -40,7 +40,11 @@ func (m *mockTorrentService) GetTorrentInfo(ctx context.Context, torrentID int) 
 }
 
 func TestHandleHome(t *testing.T) {
-	h := NewHandler(&mockTorrentService{site: scraper.NyaaSite}, &mockTorrentService{site: scraper.SukebeiSite})
+	h := NewHandler(
+		&mockTorrentService{site: scraper.NyaaSite},
+		&mockTorrentService{site: scraper.SukebeiSite},
+		WithVersion("2.2.0"),
+	)
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	w := httptest.NewRecorder()
 
@@ -54,8 +58,28 @@ func TestHandleHome(t *testing.T) {
 	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
 		t.Fatalf("Failed to decode response: %v", err)
 	}
-	if body.Version != "1.0.0" || body.Docs != "/docs" {
+	if body.Version != "2.2.0" || body.Docs != "/docs" {
 		t.Errorf("Unexpected home response: %+v", body)
+	}
+}
+
+func TestHandleHealth(t *testing.T) {
+	h := NewHandler(&mockTorrentService{site: scraper.NyaaSite}, &mockTorrentService{site: scraper.SukebeiSite})
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	w := httptest.NewRecorder()
+
+	h.Routes().ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Expected status 200, got %d", w.Code)
+	}
+
+	var body HealthResponse
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+		t.Fatalf("Failed to decode health response: %v", err)
+	}
+	if body.Status != "ok" {
+		t.Errorf("Expected status 'ok', got %q", body.Status)
 	}
 }
 
@@ -106,13 +130,16 @@ func TestParseSearchRequest_AllOptions(t *testing.T) {
 		}
 	}
 
-	reqDesc := httptest.NewRequest(http.MethodGet, "/nyaa?order=desc&page=abc", nil)
+	reqDesc := httptest.NewRequest(http.MethodGet, "/nyaa?order=desc&page=abc&filter=trusted_only", nil)
 	searchReqDesc := ParseSearchRequest(reqDesc, scraper.NyaaSite.Taxonomy)
 	if searchReqDesc.Ordering != scraper.OrderDescending {
 		t.Errorf("Expected desc ordering, got %q", searchReqDesc.Ordering)
 	}
 	if searchReqDesc.Page != 1 {
 		t.Errorf("Expected default page 1, got %d", searchReqDesc.Page)
+	}
+	if searchReqDesc.Filter != scraper.FilterTrustedOnly {
+		t.Errorf("Expected FilterTrustedOnly, got %v", searchReqDesc.Filter)
 	}
 }
 
@@ -129,7 +156,7 @@ func TestHandlers_NotFoundAndValidation(t *testing.T) {
 	sukebeiMock := &mockTorrentService{
 		site: scraper.SukebeiSite,
 		searchFunc: func(_ context.Context, _ scraper.SearchRequest) (scraper.SearchResult, error) {
-			return nil, errors.New("upstream error")
+			return scraper.SearchResult{}, nil
 		},
 		getInfoFunc: func(_ context.Context, _ int) (*scraper.TorrentInfo, error) {
 			return nil, scraper.ErrNotFound
@@ -165,6 +192,47 @@ func TestHandlers_NotFoundAndValidation(t *testing.T) {
 	h.handleSearchNyaaUser(wEmpty, reqEmpty)
 	if wEmpty.Code != http.StatusNotFound {
 		t.Errorf("Expected 404 for empty username, got %d", wEmpty.Code)
+	}
+}
+
+func TestHandlers_UpstreamErrors(t *testing.T) {
+	badGatewayMock := &mockTorrentService{
+		site: scraper.NyaaSite,
+		searchFunc: func(_ context.Context, _ scraper.SearchRequest) (scraper.SearchResult, error) {
+			return nil, errors.New("upstream 503")
+		},
+		getInfoFunc: func(_ context.Context, _ int) (*scraper.TorrentInfo, error) {
+			return nil, errors.New("connection refused")
+		},
+	}
+	timeoutMock := &mockTorrentService{
+		site: scraper.SukebeiSite,
+		searchFunc: func(_ context.Context, _ scraper.SearchRequest) (scraper.SearchResult, error) {
+			return nil, fmt.Errorf("request failed: %w", context.DeadlineExceeded)
+		},
+		getInfoFunc: func(_ context.Context, _ int) (*scraper.TorrentInfo, error) {
+			return nil, context.DeadlineExceeded
+		},
+	}
+
+	router := NewHandler(badGatewayMock, timeoutMock).Routes()
+
+	tests := []struct {
+		path string
+		want int
+	}{
+		{"/nyaa?q=test", http.StatusBadGateway},
+		{"/nyaa/id/123", http.StatusBadGateway},
+		{"/sukebei?q=test", http.StatusGatewayTimeout},
+		{"/sukebei/id/123", http.StatusGatewayTimeout},
+	}
+
+	for _, tc := range tests {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, tc.path, nil))
+		if w.Code != tc.want {
+			t.Errorf("Expected %d for %s, got %d", tc.want, tc.path, w.Code)
+		}
 	}
 }
 

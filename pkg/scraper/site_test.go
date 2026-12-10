@@ -136,3 +136,29 @@ func TestModels_ParseSortAndOrdering(t *testing.T) {
 		t.Error("Expected false for unknown ordering")
 	}
 }
+
+func TestModels_ParseFilter(t *testing.T) {
+	tests := []struct {
+		raw  string
+		want Filter
+		ok   bool
+	}{
+		{"0", FilterNone, true},
+		{"none", FilterNone, true},
+		{"1", FilterNoRemakes, true},
+		{"no_remakes", FilterNoRemakes, true},
+		{"NO-REMAKES", FilterNoRemakes, true},
+		{"2", FilterTrustedOnly, true},
+		{"trusted_only", FilterTrustedOnly, true},
+		{" trusted-only ", FilterTrustedOnly, true},
+		{"unknown", FilterNone, false},
+		{"", FilterNone, false},
+	}
+
+	for _, tc := range tests {
+		got, ok := ParseFilter(tc.raw)
+		if ok != tc.ok || got != tc.want {
+			t.Errorf("ParseFilter(%q) = (%v, %v), want (%v, %v)", tc.raw, got, ok, tc.want, tc.ok)
+		}
+	}
+}

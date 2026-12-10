@@ -31,5 +31,9 @@ func ParseSearchRequest(r *http.Request, taxonomy scraper.CategoryTaxonomy) scra
 		req.Ordering = orderVal
 	}
 
+	if filterVal, ok := scraper.ParseFilter(q.Get("filter")); ok {
+		req.Filter = filterVal
+	}
+
 	return req
 }
