@@ -1,0 +1,177 @@
+name: "Release: Binaries (Pre-Release)"
+
+on:
+  push:
+    tags:
+      - 'v*-*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'SemVer pre-release tag (e.g., v2.3.0-rc.1, v2.3.0-beta.1)'
+        required: true
+        type: string
+      target_ref:
+        description: 'Branch or commit SHA to tag if tag does not exist yet'
+        required: false
+        default: 'master'
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref_name || inputs.target_ref || 'master' }}
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+
+      - name: Run unit tests and vet
+        run: |
+          go mod verify
+          go vet ./...
+          go test ./...
+
+  build-and-prerelease:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag and checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'push' && github.ref_name || inputs.target_ref || 'master' }}
+          fetch-depth: 0
+
+      - name: Validate and ensure SemVer pre-release tag
+        id: tag_info
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "push" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="$INPUT_TAG"
+          fi
+
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$ ]]; then
+            echo "Error: '$TAG' is not a valid SemVer pre-release tag (expected vMAJOR.MINOR.PATCH-PRERELEASE)." >&2
+            exit 1
+          fi
+
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            if ! git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "$TAG" -m "Pre-release $TAG"
+              git push origin "$TAG"
+            else
+              git checkout "$TAG"
+            fi
+          fi
+
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.4'
+          cache: true
+
+      - name: Build cross-platform pre-release archives
+        env:
+          TAG: ${{ steps.tag_info.outputs.tag }}
+          VERSION: ${{ steps.tag_info.outputs.version }}
+        run: |
+          set -euo pipefail
+          OUT="dist"
+          rm -rf "$OUT" && mkdir -p "$OUT"
+
+          TARGETS=(
+            "linux amd64"
+            "linux arm64"
+            "darwin amd64"
+            "darwin arm64"
+            "windows amd64"
+          )
+
+          for target in "${TARGETS[@]}"; do
+            read -r GOOS GOARCH <<< "$target"
+            BIN="nyaa-api"
+            if [ "$GOOS" = "windows" ]; then
+              BIN="nyaa-api.exe"
+            fi
+
+            STAGE="${OUT}/stage_${GOOS}_${GOARCH}"
+            mkdir -p "$STAGE"
+
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" \
+              go build -trimpath -ldflags="-w -s -X main.version=${VERSION}" -o "${STAGE}/${BIN}" .
+
+            cp README.md LICENSE "$STAGE/"
+
+            if [ "$GOOS" = "windows" ]; then
+              (cd "$STAGE" && zip -q "../nyaasi-api-go_${TAG}_${GOOS}_${GOARCH}.zip" "$BIN" README.md LICENSE)
+            else
+              tar -czf "${OUT}/nyaasi-api-go_${TAG}_${GOOS}_${GOARCH}.tar.gz" -C "$STAGE" "$BIN" README.md LICENSE
+            fi
+
+            rm -rf "$STAGE"
+          done
+
+          (cd "$OUT" && sha256sum nyaasi-api-go_${TAG}_* > checksums.txt)
+          ls -lh "$OUT"
+
+      - name: Extract release notes from CHANGELOG.md
+        id: changelog
+        env:
+          TAG: ${{ steps.tag_info.outputs.tag }}
+          VERSION: ${{ steps.tag_info.outputs.version }}
+        run: |
+          set -euo pipefail
+          PREV_TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
+          extract_section() {
+            awk -v ver="## [$1]" '
+              $0 ~ "^## \\[" { if (found) exit; if (index($0, ver) == 1) { found=1; next } }
+              found && $0 !~ "^\\[" { print }
+            ' CHANGELOG.md | sed -e '/./,$!d'
+          }
+
+          NOTES=$(extract_section "$VERSION")
+          if [ -z "$NOTES" ]; then
+            NOTES=$(extract_section "Unreleased")
+          fi
+
+          if [ -n "$NOTES" ]; then
+            {
+              printf '%s\n' "$NOTES"
+              if [ -n "$PREV_TAG" ]; then
+                printf '\n**Full Changelog**: https://github.com/%s/compare/%s...%s\n' "${{ github.repository }}" "$PREV_TAG" "$TAG"
+              fi
+            } > release_notes.md
+            echo "has_notes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_notes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish GitHub Pre-Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.tag_info.outputs.tag }}
+          name: ${{ steps.tag_info.outputs.tag }}
+          prerelease: true
+          make_latest: false
+          generate_release_notes: ${{ steps.changelog.outputs.has_notes != 'true' }}
+          body_path: ${{ steps.changelog.outputs.has_notes == 'true' && 'release_notes.md' || '' }}
+          files: |
+            dist/nyaasi-api-go_${{ steps.tag_info.outputs.tag }}_*
+            dist/checksums.txt

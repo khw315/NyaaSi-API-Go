@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Exposed `id`, `state`, `comments`, and `timestamp` in search preview responses, `state` in torrent detail responses, and `is_trusted` on comments.
+- Added `pagination` and `user` trust metadata to `SearchResponse` alongside `count` and `data`.
+- Added raw category code (`?c=2_2`) and `?u=` / `?user=` query parameter support.
+- Added RSS feed endpoints (`GET /nyaa/rss`, `GET /sukebei/rss`, `GET /nyaa/user/{user_name}/rss`, `GET /sukebei/user/{user_name}/rss`) supporting `application/rss+xml` and `?format=json`.
+- Added embedded pure-Go SQLite persistence (`internal/storage` via `modernc.org/sqlite`, `DB_PATH` env var) with `POST` scrape-and-save endpoints (`POST /nyaa`, `POST /sukebei`, `POST /*/user/{user_name}`, `POST /*/id/{torrent_id}`), automatic `GET` read/write-through, and offline read endpoints (`GET /saved/torrents`, `GET /saved/snapshots`).
+- Added GitHub Actions pre-release workflow (`.github/workflows/prerelease.yml`) for `v*-*` SemVer pre-release tags with test/vet gates and `prerelease: true` publishing.
+
+### Changed
+- Routed user-scoped upstream searches to `/user/{user_name}` to match Nyaa/Sukebei's native form action and extract user trust badges.
+- Standardized all GitHub Actions workflows to Node 24-compatible actions (`@v7` / `@v3`), fixed branch glob matching (`**`), and aligned workflow display names.
+
+### Fixed
+- Treated `"No results found"` on empty Nyaa/Sukebei search pages as an empty `404` search result instead of returning `502 Bad Gateway`.
+
 ## [2.2.0] - 2026-12-10
 
 ### Added
