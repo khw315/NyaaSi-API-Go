@@ -150,6 +150,48 @@ type TorrentPreview struct {
 // SearchResult is a collection of torrent previews returned by a search query.
 type SearchResult []TorrentPreview
 
+// PaginationInfo describes search result pagination metadata from Nyaa/Sukebei.
+type PaginationInfo struct {
+	Page         int
+	PerPage      int
+	TotalResults int
+	TotalPages   int
+	HasNext      bool
+	HasPrev      bool
+	Capped       bool
+}
+
+// SearchPage bundles search results with pagination and user-level metadata.
+type SearchPage struct {
+	Items       SearchResult
+	Pagination  *PaginationInfo
+	UserTrusted *bool
+}
+
+// RSSItem represents a single item parsed from a Nyaa/Sukebei RSS feed.
+type RSSItem struct {
+	Title       string
+	Link        string
+	GUID        string
+	PubDate     string
+	Seeders     int
+	Leechers    int
+	Downloads   int
+	InfoHash    string
+	CategoryID  string
+	Category    string
+	Size        string
+	Description string
+}
+
+// RSSFeed represents a parsed Nyaa/Sukebei RSS feed.
+type RSSFeed struct {
+	Title       string
+	Description string
+	Link        string
+	Items       []RSSItem
+}
+
 // TorrentComment represents a user comment on a torrent detail page.
 type TorrentComment struct {
 	CommentID int

@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -94,7 +96,16 @@ func (c *Client) Site() Site {
 
 // Search queries the site's torrent listing page and returns parsed previews.
 func (c *Client) Search(ctx context.Context, req SearchRequest) (SearchResult, error) {
-	reqURL := fmt.Sprintf("%s/?%s", c.baseURL, req.ToQuery().Encode())
+	page, err := c.SearchPage(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	return page.Items, nil
+}
+
+// SearchPage queries the site's torrent listing page and returns results with pagination and user metadata.
+func (c *Client) SearchPage(ctx context.Context, req SearchRequest) (*SearchPage, error) {
+	reqURL := c.buildSearchURL(req)
 
 	resp, err := c.doGet(ctx, reqURL)
 	if err != nil {
@@ -103,13 +114,56 @@ func (c *Client) Search(ctx context.Context, req SearchRequest) (SearchResult, e
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return SearchResult{}, nil
+		return &SearchPage{Items: SearchResult{}}, nil
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP request failed with status code %d", resp.StatusCode)
 	}
 
-	return c.parser.ParseTorrentList(resp.Body)
+	if pageParser, ok := c.parser.(SearchPageParser); ok {
+		return pageParser.ParseSearchPage(resp.Body)
+	}
+	items, err := c.parser.ParseTorrentList(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	return &SearchPage{Items: items}, nil
+}
+
+// FetchRSS retrieves the raw RSS XML feed for the given SearchRequest.
+func (c *Client) FetchRSS(ctx context.Context, req SearchRequest) ([]byte, error) {
+	params := req.ToQuery()
+	params.Set("page", "rss")
+	params.Del("p")
+	reqURL := fmt.Sprintf("%s/?%s", c.baseURL, params.Encode())
+
+	resp, err := c.doGet(ctx, reqURL)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrNotFound
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP request failed with status code %d", resp.StatusCode)
+	}
+	return io.ReadAll(resp.Body)
+}
+
+func (c *Client) buildSearchURL(req SearchRequest) string {
+	params := req.ToQuery()
+	if req.User != "" {
+		params.Del("u")
+		encoded := params.Encode()
+		escapedUser := url.PathEscape(req.User)
+		if encoded == "" {
+			return fmt.Sprintf("%s/user/%s", c.baseURL, escapedUser)
+		}
+		return fmt.Sprintf("%s/user/%s?%s", c.baseURL, escapedUser, encoded)
+	}
+	return fmt.Sprintf("%s/?%s", c.baseURL, params.Encode())
 }
 
 // GetTorrentInfo fetches and parses the detail page for a single torrent ID.

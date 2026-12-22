@@ -100,6 +100,28 @@ func (t CategoryTaxonomy) ResolveByName(category, subCategory string) *Category 
 	return &resolved
 }
 
+// ResolveByCode resolves a numeric "{mainID}_{subID}" code (e.g. "2_2") to a Category.
+// Returns nil for empty, invalid, or "0_0" (all categories) codes.
+func (t CategoryTaxonomy) ResolveByCode(code string) *Category {
+	code = strings.TrimSpace(code)
+	if code == "" || code == "0_0" {
+		return nil
+	}
+	parts := strings.Split(code, "_")
+	if len(parts) != 2 {
+		return nil
+	}
+	var mainID, subID int
+	if _, err := fmt.Sscanf(code, "%d_%d", &mainID, &subID); err != nil || mainID <= 0 {
+		return nil
+	}
+	if _, ok := t.byID[mainID]; !ok {
+		return nil
+	}
+	resolved := t.ResolveByID(mainID, subID)
+	return &resolved
+}
+
 // Site encapsulates site-specific configuration and category taxonomy.
 type Site struct {
 	Name     string
