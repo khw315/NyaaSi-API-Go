@@ -26,6 +26,7 @@ type CachedTorrentService struct {
 
 	mu          sync.RWMutex
 	searchCache map[string]cacheEntry[scraper.SearchResult]
+	pageCache   map[string]cacheEntry[*scraper.SearchPage]
 	detailCache map[int]cacheEntry[*scraper.TorrentInfo]
 }
 
@@ -41,6 +42,7 @@ func NewCachedTorrentService(next TorrentService, ttl time.Duration, maxEntries 
 		maxEntries:  maxEntries,
 		now:         time.Now,
 		searchCache: make(map[string]cacheEntry[scraper.SearchResult]),
+		pageCache:   make(map[string]cacheEntry[*scraper.SearchPage]),
 		detailCache: make(map[int]cacheEntry[*scraper.TorrentInfo]),
 	}
 }
@@ -80,6 +82,56 @@ func (c *CachedTorrentService) Search(ctx context.Context, req scraper.SearchReq
 	c.mu.Unlock()
 
 	return results, nil
+}
+
+// SearchPage returns cached SearchPage results when fresh, otherwise queries the underlying service.
+func (c *CachedTorrentService) SearchPage(ctx context.Context, req scraper.SearchRequest) (*scraper.SearchPage, error) {
+	pager, ok := c.next.(SearchPager)
+	if !ok {
+		items, err := c.Search(ctx, req)
+		if err != nil {
+			return nil, err
+		}
+		return &scraper.SearchPage{Items: items}, nil
+	}
+
+	if c.ttl <= 0 {
+		return pager.SearchPage(ctx, req)
+	}
+
+	key := req.ToQuery().Encode()
+	now := c.now()
+
+	c.mu.RLock()
+	if entry, found := c.pageCache[key]; found && now.Before(entry.expiresAt) {
+		c.mu.RUnlock()
+		return entry.value, nil
+	}
+	c.mu.RUnlock()
+
+	page, err := pager.SearchPage(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+
+	c.mu.Lock()
+	evictIfFull(c.pageCache, c.maxEntries, now)
+	c.pageCache[key] = cacheEntry[*scraper.SearchPage]{
+		value:     page,
+		expiresAt: now.Add(c.ttl),
+	}
+	c.mu.Unlock()
+
+	return page, nil
+}
+
+// FetchRSS delegates RSS feed retrieval to the underlying service if supported.
+func (c *CachedTorrentService) FetchRSS(ctx context.Context, req scraper.SearchRequest) ([]byte, error) {
+	fetcher, ok := c.next.(RSSFetcher)
+	if !ok {
+		return nil, scraper.ErrNotFound
+	}
+	return fetcher.FetchRSS(ctx, req)
 }
 
 // GetTorrentInfo returns cached torrent details when fresh, otherwise queries the underlying service.

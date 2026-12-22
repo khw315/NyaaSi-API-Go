@@ -22,3 +22,13 @@ type TorrentService interface {
 	TorrentFetcher
 	Site() scraper.Site
 }
+
+// SearchPager is an optional extension of TorrentService that returns pagination and user metadata.
+type SearchPager interface {
+	SearchPage(ctx context.Context, req scraper.SearchRequest) (*scraper.SearchPage, error)
+}
+
+// RSSFetcher is an optional extension of TorrentService that retrieves raw RSS XML feeds.
+type RSSFetcher interface {
+	FetchRSS(ctx context.Context, req scraper.SearchRequest) ([]byte, error)
+}

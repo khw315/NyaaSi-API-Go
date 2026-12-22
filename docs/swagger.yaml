@@ -4,6 +4,8 @@ definitions:
     properties:
       date:
         type: string
+      is_trusted:
+        type: boolean
       text:
         type: string
       user:
@@ -32,6 +34,93 @@ definitions:
       version:
         type: string
     type: object
+  httpapi.PaginationResponse:
+    properties:
+      capped:
+        type: boolean
+      has_next:
+        type: boolean
+      has_prev:
+        type: boolean
+      page:
+        type: integer
+      per_page:
+        type: integer
+      total_pages:
+        type: integer
+      total_results:
+        type: integer
+    type: object
+  httpapi.RSSFeedResponse:
+    properties:
+      count:
+        type: integer
+      description:
+        type: string
+      items:
+        items:
+          $ref: '#/definitions/httpapi.RSSItemResponse'
+        type: array
+      link:
+        type: string
+      title:
+        type: string
+    type: object
+  httpapi.RSSItemResponse:
+    properties:
+      category:
+        type: string
+      category_id:
+        type: string
+      description:
+        type: string
+      downloads:
+        type: integer
+      guid:
+        type: string
+      info_hash:
+        type: string
+      leechers:
+        type: integer
+      link:
+        type: string
+      pub_date:
+        type: string
+      seeders:
+        type: integer
+      size:
+        type: string
+      title:
+        type: string
+    type: object
+  httpapi.SavedMetadataResponse:
+    properties:
+      saved_count:
+        type: integer
+      snapshot_id:
+        type: integer
+    type: object
+  httpapi.SearchPostBody:
+    properties:
+      c:
+        type: string
+      category:
+        type: string
+      filter:
+        type: string
+      order:
+        type: string
+      page:
+        type: integer
+      q:
+        type: string
+      sort:
+        type: string
+      sub_category:
+        type: string
+      user:
+        type: string
+    type: object
   httpapi.SearchResponse:
     properties:
       count:
@@ -40,6 +129,12 @@ definitions:
         items:
           $ref: '#/definitions/httpapi.TorrentPreviewResponse'
         type: array
+      pagination:
+        $ref: '#/definitions/httpapi.PaginationResponse'
+      saved:
+        $ref: '#/definitions/httpapi.SavedMetadataResponse'
+      user:
+        $ref: '#/definitions/httpapi.UserSummaryResponse'
     type: object
   httpapi.TorrentInfoResponse:
     properties:
@@ -65,9 +160,13 @@ definitions:
         type: integer
       magnet_link:
         type: string
+      saved:
+        $ref: '#/definitions/httpapi.SavedMetadataResponse'
       seeders:
         type: integer
       size:
+        type: string
+      state:
         type: string
       title:
         type: string
@@ -78,7 +177,11 @@ definitions:
     properties:
       category:
         type: string
+      comments:
+        type: integer
       downloads:
+        type: integer
+      id:
         type: integer
       leechers:
         type: integer
@@ -90,11 +193,22 @@ definitions:
         type: integer
       size:
         type: string
+      state:
+        type: string
       time:
         type: string
+      timestamp:
+        type: integer
       title:
         type: string
       torrent:
+        type: string
+    type: object
+  httpapi.UserSummaryResponse:
+    properties:
+      trusted:
+        type: boolean
+      username:
         type: string
     type: object
 info:
@@ -195,6 +309,71 @@ paths:
       summary: Nyaa Category Search
       tags:
       - Search
+    post:
+      consumes:
+      - application/json
+      description: Search nyaa.si via query params and/or JSON body and persist results
+        to embedded SQLite.
+      parameters:
+      - description: Search query
+        in: query
+        name: q
+        type: string
+      - description: Main category
+        in: query
+        name: category
+        type: string
+      - description: Subcategory
+        in: query
+        name: sub_category
+        type: string
+      - description: Raw category code (e.g., 1_2)
+        in: query
+        name: c
+        type: string
+      - description: Trust filter (none, no_remakes, trusted_only)
+        in: query
+        name: filter
+        type: string
+      - description: Sort field
+        in: query
+        name: sort
+        type: string
+      - description: Sort order (asc, desc)
+        in: query
+        name: order
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Optional JSON search overrides
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/httpapi.SearchPostBody'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.SearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Scrape and Save Nyaa Search
+      tags:
+      - Persistence (POST)
   /nyaa/id/{torrent_id}:
     get:
       description: Fetch full details for a specific Nyaa torrent.
@@ -227,6 +406,67 @@ paths:
       summary: Nyaa Id Search
       tags:
       - ID Search
+    post:
+      description: Fetch full Nyaa torrent detail and persist it to embedded SQLite.
+      parameters:
+      - description: Nyaa torrent ID
+        in: path
+        name: torrent_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.TorrentInfoResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Scrape and Save Nyaa Torrent Detail
+      tags:
+      - Persistence (POST)
+  /nyaa/rss:
+    get:
+      description: Retrieve Nyaa RSS feed (XML by default, or JSON with ?format=json).
+      parameters:
+      - description: Search query
+        in: query
+        name: q
+        type: string
+      - description: Raw category code
+        in: query
+        name: c
+        type: string
+      - description: Trust filter
+        in: query
+        name: filter
+        type: string
+      - description: Username filter
+        in: query
+        name: u
+        type: string
+      - description: Response format (xml or json)
+        in: query
+        name: format
+        type: string
+      produces:
+      - application/rss+xml
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.RSSFeedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Nyaa RSS Feed
+      tags:
+      - RSS
   /nyaa/user/{user_name}:
     get:
       description: Search for torrents uploaded by a specific user on nyaa.si.
@@ -288,6 +528,160 @@ paths:
       summary: Nyaa User Search
       tags:
       - User Search
+    post:
+      consumes:
+      - application/json
+      description: Search a Nyaa user's uploads and persist results to embedded SQLite.
+      parameters:
+      - description: Nyaa username
+        in: path
+        name: user_name
+        required: true
+        type: string
+      - description: Search query
+        in: query
+        name: q
+        type: string
+      - description: Raw category code
+        in: query
+        name: c
+        type: string
+      - description: Trust filter
+        in: query
+        name: filter
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Optional JSON search overrides
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/httpapi.SearchPostBody'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.SearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Scrape and Save Nyaa User Search
+      tags:
+      - Persistence (POST)
+  /nyaa/user/{user_name}/rss:
+    get:
+      description: Retrieve Nyaa user RSS feed (XML by default, or JSON with ?format=json).
+      parameters:
+      - description: Nyaa username
+        in: path
+        name: user_name
+        required: true
+        type: string
+      - description: Search query
+        in: query
+        name: q
+        type: string
+      - description: Raw category code
+        in: query
+        name: c
+        type: string
+      - description: Trust filter
+        in: query
+        name: filter
+        type: string
+      - description: Response format (xml or json)
+        in: query
+        name: format
+        type: string
+      produces:
+      - application/rss+xml
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.RSSFeedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Nyaa User RSS Feed
+      tags:
+      - RSS
+  /saved/snapshots:
+    get:
+      description: List recent search snapshots recorded in the embedded SQLite database.
+      parameters:
+      - description: Filter by site (nyaa or sukebei)
+        in: query
+        name: site
+        type: string
+      - description: Max results (default 75, max 200)
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: List Saved Search Snapshots
+      tags:
+      - Saved Data
+  /saved/torrents:
+    get:
+      description: Query torrents persisted in the embedded SQLite database without
+        hitting upstream.
+      parameters:
+      - description: Filter by site (nyaa or sukebei)
+        in: query
+        name: site
+        type: string
+      - description: Filter by title substring
+        in: query
+        name: q
+        type: string
+      - description: Filter by uploader username
+        in: query
+        name: user
+        type: string
+      - description: Max results (default 75, max 200)
+        in: query
+        name: limit
+        type: integer
+      - description: Pagination offset
+        in: query
+        name: offset
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: List Saved Torrents
+      tags:
+      - Saved Data
   /sukebei:
     get:
       description: Search sukebei.nyaa.si and return results as JSON
@@ -351,6 +745,71 @@ paths:
       summary: Sukebei Category Search
       tags:
       - Search
+    post:
+      consumes:
+      - application/json
+      description: Search sukebei.nyaa.si via query params and/or JSON body and persist
+        results to embedded SQLite.
+      parameters:
+      - description: Search query
+        in: query
+        name: q
+        type: string
+      - description: Main category
+        in: query
+        name: category
+        type: string
+      - description: Subcategory
+        in: query
+        name: sub_category
+        type: string
+      - description: Raw category code (e.g., 2_2)
+        in: query
+        name: c
+        type: string
+      - description: Trust filter (none, no_remakes, trusted_only)
+        in: query
+        name: filter
+        type: string
+      - description: Sort field
+        in: query
+        name: sort
+        type: string
+      - description: Sort order (asc, desc)
+        in: query
+        name: order
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Optional JSON search overrides
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/httpapi.SearchPostBody'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.SearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Scrape and Save Sukebei Search
+      tags:
+      - Persistence (POST)
   /sukebei/id/{torrent_id}:
     get:
       description: Fetch full details for a specific Sukebei torrent.
@@ -383,6 +842,68 @@ paths:
       summary: Sukebei Id Search
       tags:
       - ID Search
+    post:
+      description: Fetch full Sukebei torrent detail and persist it to embedded SQLite.
+      parameters:
+      - description: Sukebei torrent ID
+        example: 4505820
+        in: path
+        name: torrent_id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.TorrentInfoResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Scrape and Save Sukebei Torrent Detail
+      tags:
+      - Persistence (POST)
+  /sukebei/rss:
+    get:
+      description: Retrieve Sukebei RSS feed (XML by default, or JSON with ?format=json).
+      parameters:
+      - description: Search query
+        in: query
+        name: q
+        type: string
+      - description: Raw category code
+        in: query
+        name: c
+        type: string
+      - description: Trust filter
+        in: query
+        name: filter
+        type: string
+      - description: Username filter
+        in: query
+        name: u
+        type: string
+      - description: Response format (xml or json)
+        in: query
+        name: format
+        type: string
+      produces:
+      - application/rss+xml
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.RSSFeedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Sukebei RSS Feed
+      tags:
+      - RSS
   /sukebei/user/{user_name}:
     get:
       description: Search for torrents uploaded by a specific user on sukebei.nyaa.si.
@@ -404,6 +925,10 @@ paths:
       - description: Filter torrents by subcategory.
         in: query
         name: sub_category
+        type: string
+      - description: Raw category code (e.g., 2_2).
+        in: query
+        name: c
         type: string
       - description: Filter torrents by trust level (none, no_remakes, trusted_only).
         in: query
@@ -444,4 +969,101 @@ paths:
       summary: Sukebei User Search
       tags:
       - User Search
+    post:
+      consumes:
+      - application/json
+      description: Search a Sukebei user's uploads and persist results to embedded
+        SQLite.
+      parameters:
+      - description: Sukebei username
+        example: offkab
+        in: path
+        name: user_name
+        required: true
+        type: string
+      - description: Search query
+        example: MIDA
+        in: query
+        name: q
+        type: string
+      - description: Raw category code
+        example: "0_0"
+        in: query
+        name: c
+        type: string
+      - description: Trust filter
+        example: "0"
+        in: query
+        name: filter
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Optional JSON search overrides
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/httpapi.SearchPostBody'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/httpapi.SearchResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Scrape and Save Sukebei User Search
+      tags:
+      - Persistence (POST)
+  /sukebei/user/{user_name}/rss:
+    get:
+      description: Retrieve Sukebei user RSS feed (XML by default, or JSON with ?format=json).
+      parameters:
+      - description: Sukebei username
+        example: offkab
+        in: path
+        name: user_name
+        required: true
+        type: string
+      - description: Search query
+        example: MIDA
+        in: query
+        name: q
+        type: string
+      - description: Raw category code
+        example: "0_0"
+        in: query
+        name: c
+        type: string
+      - description: Trust filter
+        in: query
+        name: filter
+        type: string
+      - description: Response format (xml or json)
+        in: query
+        name: format
+        type: string
+      produces:
+      - application/rss+xml
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/httpapi.RSSFeedResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/httpapi.ErrorResponse'
+      summary: Sukebei User RSS Feed
+      tags:
+      - RSS
 swagger: "2.0"

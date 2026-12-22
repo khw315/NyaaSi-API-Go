@@ -8,17 +8,20 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	docs "github.com/khw315/NyaaSi-API-Go/docs"
 	"github.com/khw315/NyaaSi-API-Go/internal/httpapi"
+	"github.com/khw315/NyaaSi-API-Go/internal/storage"
 	"github.com/khw315/NyaaSi-API-Go/pkg/scraper"
 )
 
 const (
 	defaultPort            = "88"
 	defaultCacheTTL        = 15 * time.Minute
+	defaultDBPath          = "./data/nyaa.db"
 	defaultShutdownTimeout = 10 * time.Second
 )
 
@@ -70,7 +73,24 @@ func main() {
 	cacheTTL := parseCacheTTL(os.Getenv("CACHE_TTL"))
 	nyaaSvc := newService(scraper.NyaaSite, os.Getenv("NYAA_BASE_URL"), cacheTTL)
 	sukebeiSvc := newService(scraper.SukebeiSite, os.Getenv("SUKEBEI_BASE_URL"), cacheTTL)
-	handler := httpapi.NewHandler(nyaaSvc, sukebeiSvc, httpapi.WithVersion(version))
+
+	handlerOpts := []httpapi.HandlerOption{httpapi.WithVersion(version)}
+	dbPath, dbEnabled := resolveDBPath(os.LookupEnv("DB_PATH"))
+	if dbEnabled {
+		store, err := storage.NewSQLiteStore(dbPath)
+		if err != nil {
+			log.Fatalf("Failed to initialize embedded SQLite store (%s): %v", dbPath, err)
+		}
+		defer func() {
+			if err := store.Close(); err != nil {
+				log.Printf("Error closing SQLite store: %v", err)
+			}
+		}()
+		handlerOpts = append(handlerOpts, httpapi.WithStore(store), httpapi.WithDBCacheTTL(cacheTTL))
+		log.Printf("Embedded SQLite storage enabled at %s", dbPath)
+	}
+
+	handler := httpapi.NewHandler(nyaaSvc, sukebeiSvc, handlerOpts...)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -112,4 +132,15 @@ func main() {
 		}
 		log.Println("Server stopped cleanly.")
 	}
+}
+
+func resolveDBPath(raw string, set bool) (string, bool) {
+	if !set {
+		return defaultDBPath, true
+	}
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.EqualFold(trimmed, "off") || strings.EqualFold(trimmed, "disabled") {
+		return "", false
+	}
+	return trimmed, true
 }

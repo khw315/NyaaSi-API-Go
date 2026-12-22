@@ -31,8 +31,9 @@ LABEL org.opencontainers.image.description="API for nyaa.si and sukebei.nyaa.si 
 RUN apk add --no-cache ca-certificates && \
     addgroup -S appgroup && adduser -S appuser -G appgroup
 
-# Copy binary from builder
+# Copy binary from builder and prepare writable data directory for embedded SQLite
 COPY --from=builder /app/nyaa-api /app/nyaa-api
+RUN mkdir -p /app/data && chown -R appuser:appgroup /app/data
 
 USER appuser
 

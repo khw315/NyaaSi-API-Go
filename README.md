@@ -53,6 +53,7 @@ The simplest way to get the API up and running is by using Docker or Docker Comp
 | `CACHE_TTL` | `15m` | In-memory TTL cache duration (e.g., `15m`, `2m`, `0` to disable). |
 | `NYAA_BASE_URL` | `https://nyaa.si` | Optional override for a Nyaa mirror or proxy URL. |
 | `SUKEBEI_BASE_URL` | `https://sukebei.nyaa.si` | Optional override for a Sukebei mirror or proxy URL. |
+| `DB_PATH` | `./data/nyaa.db` | Embedded SQLite database path for `POST` persistence (`off` or empty to disable). |
 
 ---
 
@@ -132,11 +133,20 @@ curl "http://localhost:8383/nyaa/id/1234567"
 #### User Search
 `GET /nyaa/user/{user_name}` or `GET /sukebei/user/{user_name}`
 
-Search for torrents uploaded by a specific user. Supports the same query parameters and returns the same JSON schema as global search.
+Search for torrents uploaded by a specific user. Supports the same query parameters (including raw `c=2_2` category codes and `u`/`user`) and returns the same JSON schema as global search, plus `user` trust metadata and `pagination`.
 
 ```bash
 curl "http://localhost:8383/nyaa/user/SubsPlease?q=1080p&filter=no_remakes&sort=date&order=desc"
 ```
+
+#### RSS Feeds
+`GET /nyaa/rss`, `GET /sukebei/rss`, `GET /nyaa/user/{user_name}/rss`, `GET /sukebei/user/{user_name}/rss`
+
+Returns raw `application/rss+xml` from upstream (or parsed JSON with `?format=json`).
+
+#### Scrape & Persist (`POST`) + Offline Query
+- `POST /nyaa`, `POST /sukebei`, `POST /nyaa/user/{user_name}`, `POST /sukebei/user/{user_name}`, `POST /nyaa/id/{torrent_id}`, `POST /sukebei/id/{torrent_id}`: Accepts URL query parameters and/or an optional JSON body, scrapes upstream, and persists results into the embedded SQLite database (`DB_PATH`).
+- `GET /saved/torrents` (`site`, `q`, `user`, `limit`, `offset`) and `GET /saved/snapshots` (`site`, `limit`): Query persisted records from SQLite without hitting upstream.
 
 #### Health Check
 `GET /health`

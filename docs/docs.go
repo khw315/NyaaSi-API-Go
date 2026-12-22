@@ -146,6 +146,103 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "description": "Search nyaa.si via query params and/or JSON body and persist results to embedded SQLite.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Persistence (POST)"
+                ],
+                "summary": "Scrape and Save Nyaa Search",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Main category",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Subcategory",
+                        "name": "sub_category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Raw category code (e.g., 1_2)",
+                        "name": "c",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust filter (none, no_remakes, trusted_only)",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort field",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort order (asc, desc)",
+                        "name": "order",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Optional JSON search overrides",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.SearchPostBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.SearchResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/nyaa/id/{torrent_id}": {
@@ -189,6 +286,98 @@ const docTemplate = `{
                     },
                     "504": {
                         "description": "Gateway Timeout",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "description": "Fetch full Nyaa torrent detail and persist it to embedded SQLite.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Persistence (POST)"
+                ],
+                "summary": "Scrape and Save Nyaa Torrent Detail",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Nyaa torrent ID",
+                        "name": "torrent_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.TorrentInfoResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/nyaa/rss": {
+            "get": {
+                "description": "Retrieve Nyaa RSS feed (XML by default, or JSON with ?format=json).",
+                "produces": [
+                    "application/rss+xml",
+                    "application/json"
+                ],
+                "tags": [
+                    "RSS"
+                ],
+                "summary": "Nyaa RSS Feed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Raw category code",
+                        "name": "c",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust filter",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Username filter",
+                        "name": "u",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Response format (xml or json)",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.RSSFeedResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/httpapi.ErrorResponse"
                         }
@@ -285,6 +474,238 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "description": "Search a Nyaa user's uploads and persist results to embedded SQLite.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Persistence (POST)"
+                ],
+                "summary": "Scrape and Save Nyaa User Search",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Nyaa username",
+                        "name": "user_name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Raw category code",
+                        "name": "c",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust filter",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Optional JSON search overrides",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.SearchPostBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.SearchResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/nyaa/user/{user_name}/rss": {
+            "get": {
+                "description": "Retrieve Nyaa user RSS feed (XML by default, or JSON with ?format=json).",
+                "produces": [
+                    "application/rss+xml",
+                    "application/json"
+                ],
+                "tags": [
+                    "RSS"
+                ],
+                "summary": "Nyaa User RSS Feed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Nyaa username",
+                        "name": "user_name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Raw category code",
+                        "name": "c",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust filter",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Response format (xml or json)",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.RSSFeedResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/saved/snapshots": {
+            "get": {
+                "description": "List recent search snapshots recorded in the embedded SQLite database.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Saved Data"
+                ],
+                "summary": "List Saved Search Snapshots",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by site (nyaa or sukebei)",
+                        "name": "site",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Max results (default 75, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/saved/torrents": {
+            "get": {
+                "description": "Query torrents persisted in the embedded SQLite database without hitting upstream.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Saved Data"
+                ],
+                "summary": "List Saved Torrents",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by site (nyaa or sukebei)",
+                        "name": "site",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by title substring",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by uploader username",
+                        "name": "user",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Max results (default 75, max 200)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Pagination offset",
+                        "name": "offset",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/sukebei": {
@@ -374,6 +795,103 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "description": "Search sukebei.nyaa.si via query params and/or JSON body and persist results to embedded SQLite.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Persistence (POST)"
+                ],
+                "summary": "Scrape and Save Sukebei Search",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Main category",
+                        "name": "category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Subcategory",
+                        "name": "sub_category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Raw category code (e.g., 2_2)",
+                        "name": "c",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust filter (none, no_remakes, trusted_only)",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort field",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort order (asc, desc)",
+                        "name": "order",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Optional JSON search overrides",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.SearchPostBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.SearchResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "502": {
+                        "description": "Bad Gateway",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/sukebei/id/{torrent_id}": {
@@ -422,6 +940,99 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "description": "Fetch full Sukebei torrent detail and persist it to embedded SQLite.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Persistence (POST)"
+                ],
+                "summary": "Scrape and Save Sukebei Torrent Detail",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "example": 4505820,
+                        "description": "Sukebei torrent ID",
+                        "name": "torrent_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.TorrentInfoResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/sukebei/rss": {
+            "get": {
+                "description": "Retrieve Sukebei RSS feed (XML by default, or JSON with ?format=json).",
+                "produces": [
+                    "application/rss+xml",
+                    "application/json"
+                ],
+                "tags": [
+                    "RSS"
+                ],
+                "summary": "Sukebei RSS Feed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Raw category code",
+                        "name": "c",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust filter",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Username filter",
+                        "name": "u",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Response format (xml or json)",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.RSSFeedResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
             }
         },
         "/sukebei/user/{user_name}": {
@@ -459,6 +1070,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Filter torrents by subcategory.",
                         "name": "sub_category",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Raw category code (e.g., 2_2).",
+                        "name": "c",
                         "in": "query"
                     },
                     {
@@ -513,6 +1130,147 @@ const docTemplate = `{
                         }
                     }
                 }
+            },
+            "post": {
+                "description": "Search a Sukebei user's uploads and persist results to embedded SQLite.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Persistence (POST)"
+                ],
+                "summary": "Scrape and Save Sukebei User Search",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "offkab",
+                        "description": "Sukebei username",
+                        "name": "user_name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "MIDA",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "example": "0_0",
+                        "description": "Raw category code",
+                        "name": "c",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "example": "0",
+                        "description": "Trust filter",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "description": "Optional JSON search overrides",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.SearchPostBody"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.SearchResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/sukebei/user/{user_name}/rss": {
+            "get": {
+                "description": "Retrieve Sukebei user RSS feed (XML by default, or JSON with ?format=json).",
+                "produces": [
+                    "application/rss+xml",
+                    "application/json"
+                ],
+                "tags": [
+                    "RSS"
+                ],
+                "summary": "Sukebei User RSS Feed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "example": "offkab",
+                        "description": "Sukebei username",
+                        "name": "user_name",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "example": "MIDA",
+                        "description": "Search query",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "example": "0_0",
+                        "description": "Raw category code",
+                        "name": "c",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust filter",
+                        "name": "filter",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Response format (xml or json)",
+                        "name": "format",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.RSSFeedResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/httpapi.ErrorResponse"
+                        }
+                    }
+                }
             }
         }
     },
@@ -522,6 +1280,9 @@ const docTemplate = `{
             "properties": {
                 "date": {
                     "type": "string"
+                },
+                "is_trusted": {
+                    "type": "boolean"
                 },
                 "text": {
                     "type": "string"
@@ -567,6 +1328,139 @@ const docTemplate = `{
                 }
             }
         },
+        "httpapi.PaginationResponse": {
+            "type": "object",
+            "properties": {
+                "capped": {
+                    "type": "boolean"
+                },
+                "has_next": {
+                    "type": "boolean"
+                },
+                "has_prev": {
+                    "type": "boolean"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "per_page": {
+                    "type": "integer"
+                },
+                "total_pages": {
+                    "type": "integer"
+                },
+                "total_results": {
+                    "type": "integer"
+                }
+            }
+        },
+        "httpapi.RSSFeedResponse": {
+            "type": "object",
+            "properties": {
+                "count": {
+                    "type": "integer"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/httpapi.RSSItemResponse"
+                    }
+                },
+                "link": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpapi.RSSItemResponse": {
+            "type": "object",
+            "properties": {
+                "category": {
+                    "type": "string"
+                },
+                "category_id": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "downloads": {
+                    "type": "integer"
+                },
+                "guid": {
+                    "type": "string"
+                },
+                "info_hash": {
+                    "type": "string"
+                },
+                "leechers": {
+                    "type": "integer"
+                },
+                "link": {
+                    "type": "string"
+                },
+                "pub_date": {
+                    "type": "string"
+                },
+                "seeders": {
+                    "type": "integer"
+                },
+                "size": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpapi.SavedMetadataResponse": {
+            "type": "object",
+            "properties": {
+                "saved_count": {
+                    "type": "integer"
+                },
+                "snapshot_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "httpapi.SearchPostBody": {
+            "type": "object",
+            "properties": {
+                "c": {
+                    "type": "string"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "filter": {
+                    "type": "string"
+                },
+                "order": {
+                    "type": "string"
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "q": {
+                    "type": "string"
+                },
+                "sort": {
+                    "type": "string"
+                },
+                "sub_category": {
+                    "type": "string"
+                },
+                "user": {
+                    "type": "string"
+                }
+            }
+        },
         "httpapi.SearchResponse": {
             "type": "object",
             "properties": {
@@ -578,6 +1472,15 @@ const docTemplate = `{
                     "items": {
                         "$ref": "#/definitions/httpapi.TorrentPreviewResponse"
                     }
+                },
+                "pagination": {
+                    "$ref": "#/definitions/httpapi.PaginationResponse"
+                },
+                "saved": {
+                    "$ref": "#/definitions/httpapi.SavedMetadataResponse"
+                },
+                "user": {
+                    "$ref": "#/definitions/httpapi.UserSummaryResponse"
                 }
             }
         },
@@ -617,10 +1520,16 @@ const docTemplate = `{
                 "magnet_link": {
                     "type": "string"
                 },
+                "saved": {
+                    "$ref": "#/definitions/httpapi.SavedMetadataResponse"
+                },
                 "seeders": {
                     "type": "integer"
                 },
                 "size": {
+                    "type": "string"
+                },
+                "state": {
                     "type": "string"
                 },
                 "title": {
@@ -637,7 +1546,13 @@ const docTemplate = `{
                 "category": {
                     "type": "string"
                 },
+                "comments": {
+                    "type": "integer"
+                },
                 "downloads": {
+                    "type": "integer"
+                },
+                "id": {
                     "type": "integer"
                 },
                 "leechers": {
@@ -655,13 +1570,30 @@ const docTemplate = `{
                 "size": {
                     "type": "string"
                 },
+                "state": {
+                    "type": "string"
+                },
                 "time": {
                     "type": "string"
+                },
+                "timestamp": {
+                    "type": "integer"
                 },
                 "title": {
                     "type": "string"
                 },
                 "torrent": {
+                    "type": "string"
+                }
+            }
+        },
+        "httpapi.UserSummaryResponse": {
+            "type": "object",
+            "properties": {
+                "trusted": {
+                    "type": "boolean"
+                },
+                "username": {
                     "type": "string"
                 }
             }
