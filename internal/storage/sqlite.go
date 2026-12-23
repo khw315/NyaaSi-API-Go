@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -38,6 +39,7 @@ CREATE TABLE IF NOT EXISTS torrents (
 	description   TEXT NOT NULL DEFAULT '',
 	information   TEXT NOT NULL DEFAULT '',
 	info_hash     TEXT NOT NULL DEFAULT '',
+	files_json    TEXT NOT NULL DEFAULT '',
 	updated_at    DATETIME NOT NULL,
 	PRIMARY KEY (site, id)
 );
@@ -51,6 +53,7 @@ CREATE TABLE IF NOT EXISTS torrent_comments (
 	comment_id   INTEGER NOT NULL,
 	username     TEXT NOT NULL DEFAULT '',
 	is_trusted   INTEGER NOT NULL DEFAULT 0,
+	avatar       TEXT NOT NULL DEFAULT '',
 	commented_at INTEGER NOT NULL DEFAULT 0,
 	text         TEXT NOT NULL DEFAULT '',
 	PRIMARY KEY (site, torrent_id, comment_id),
@@ -139,8 +142,61 @@ func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("initialize sqlite schema: %w", err)
 	}
+	if err := ensureColumnMigrations(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("migrate sqlite schema: %w", err)
+	}
 
 	return &SQLiteStore{db: db}, nil
+}
+
+func ensureColumnMigrations(db *sql.DB) error {
+	migrations := []struct {
+		table  string
+		column string
+		ddl    string
+	}{
+		{"torrents", "files_json", "ALTER TABLE torrents ADD COLUMN files_json TEXT NOT NULL DEFAULT '';"},
+		{"torrent_comments", "avatar", "ALTER TABLE torrent_comments ADD COLUMN avatar TEXT NOT NULL DEFAULT '';"},
+	}
+	for _, m := range migrations {
+		exists, err := columnExists(db, m.table, m.column)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := db.Exec(m.ddl); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func columnExists(db *sql.DB, table, column string) (bool, error) {
+	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s);", table))
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	for rows.Next() {
+		var (
+			cid        int
+			name       string
+			colType    string
+			notNull    int
+			defaultVal sql.NullString
+			pk         int
+		)
+		if err := rows.Scan(&cid, &name, &colType, &notNull, &defaultVal, &pk); err != nil {
+			return false, err
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
 }
 
 // Close closes the underlying SQLite database connection.
@@ -389,13 +445,22 @@ func (s *SQLiteStore) SaveTorrentDetail(ctx context.Context, site string, torren
 		ts = info.Date.Unix()
 	}
 
+	filesJSON := ""
+	if len(info.Files) > 0 {
+		encoded, err := json.Marshal(info.Files)
+		if err != nil {
+			return err
+		}
+		filesJSON = string(encoded)
+	}
+
 	if _, err := tx.ExecContext(
 		ctx,
 		`INSERT INTO torrents (
 			site, id, title, category, state, download_link, magnet_link,
 			size, timestamp, seeders, leechers, completed, comment_count,
-			uploader, description, information, info_hash, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			uploader, description, information, info_hash, files_json, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(site, id) DO UPDATE SET
 			title = excluded.title,
 			category = excluded.category,
@@ -412,11 +477,12 @@ func (s *SQLiteStore) SaveTorrentDetail(ctx context.Context, site string, torren
 			description = excluded.description,
 			information = excluded.information,
 			info_hash = excluded.info_hash,
+			files_json = excluded.files_json,
 			updated_at = excluded.updated_at`,
 		site, torrentID, info.Title, catName, string(info.TorrentState),
 		info.DownloadLink, info.MagnetLink, info.Size, ts,
 		info.Seeders, info.Leechers, info.Completed, len(info.Comments),
-		info.Uploader, info.Description, info.Information, info.Hash, now,
+		info.Uploader, info.Description, info.Information, info.Hash, filesJSON, now,
 	); err != nil {
 		return err
 	}
@@ -437,9 +503,9 @@ func (s *SQLiteStore) SaveTorrentDetail(ctx context.Context, site string, torren
 		if _, err := tx.ExecContext(
 			ctx,
 			`INSERT OR REPLACE INTO torrent_comments (
-				site, torrent_id, comment_id, username, is_trusted, commented_at, text
-			) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			site, torrentID, commentID, c.Username, trustedInt, commentTS, c.Text,
+				site, torrent_id, comment_id, username, is_trusted, avatar, commented_at, text
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			site, torrentID, commentID, c.Username, trustedInt, c.Avatar, commentTS, c.Text,
 		); err != nil {
 			return err
 		}
@@ -459,20 +525,21 @@ func (s *SQLiteStore) FindTorrentDetail(
 		info      scraper.TorrentInfo
 		catStr    string
 		stateStr  string
+		filesJSON string
 		ts        int64
 		updatedAt time.Time
 	)
 	err := s.db.QueryRowContext(
 		ctx,
 		`SELECT title, description, category, state, size, timestamp, uploader,
-		        seeders, leechers, completed, information, info_hash, download_link, magnet_link, updated_at
+		        seeders, leechers, completed, information, info_hash, download_link, magnet_link, files_json, updated_at
 		 FROM torrents
 		 WHERE site = ? AND id = ? AND (info_hash != '' OR description != '')`,
 		site, torrentID,
 	).Scan(
 		&info.Title, &info.Description, &catStr, &stateStr, &info.Size, &ts, &info.Uploader,
 		&info.Seeders, &info.Leechers, &info.Completed, &info.Information, &info.Hash,
-		&info.DownloadLink, &info.MagnetLink, &updatedAt,
+		&info.DownloadLink, &info.MagnetLink, &filesJSON, &updatedAt,
 	)
 	if err == sql.ErrNoRows {
 		return nil, false, nil
@@ -493,10 +560,15 @@ func (s *SQLiteStore) FindTorrentDetail(
 		t := time.Unix(ts, 0).UTC()
 		info.Date = &t
 	}
+	if filesJSON != "" {
+		if err := json.Unmarshal([]byte(filesJSON), &info.Files); err != nil {
+			return nil, false, err
+		}
+	}
 
 	cRows, err := s.db.QueryContext(
 		ctx,
-		`SELECT comment_id, username, is_trusted, commented_at, text
+		`SELECT comment_id, username, is_trusted, avatar, commented_at, text
 		 FROM torrent_comments
 		 WHERE site = ? AND torrent_id = ?
 		 ORDER BY comment_id ASC`,
@@ -513,7 +585,7 @@ func (s *SQLiteStore) FindTorrentDetail(
 			trustedInt int
 			cTS        int64
 		)
-		if err := cRows.Scan(&c.CommentID, &c.Username, &trustedInt, &cTS, &c.Text); err != nil {
+		if err := cRows.Scan(&c.CommentID, &c.Username, &trustedInt, &c.Avatar, &cTS, &c.Text); err != nil {
 			return nil, false, err
 		}
 		c.IsTrusted = trustedInt == 1

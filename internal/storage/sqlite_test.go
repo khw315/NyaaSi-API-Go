@@ -75,8 +75,11 @@ func TestSQLiteStore_SaveAndQuery(t *testing.T) {
 		Hash:         "deadbeef",
 		DownloadLink: "https://sukebei.nyaa.si/download/4505820.torrent",
 		MagnetLink:   "magnet:?xt=urn:btih:abc",
+		Files: []scraper.TorrentFile{
+			{Path: "MIDA-512/video.mp4", Name: "video.mp4", Size: "5.0 GiB"},
+		},
 		Comments: []scraper.TorrentComment{
-			{CommentID: 1, Username: "viewer", IsTrusted: true, Date: now, Text: "Great!"},
+			{CommentID: 1, Username: "viewer", IsTrusted: true, Avatar: "https://sukebei.nyaa.si/static/img/avatar/default.png", Date: now, Text: "Great!"},
 		},
 	}
 	if err := store.SaveTorrentDetail(ctx, "sukebei", 4505820, detail); err != nil {
@@ -114,5 +117,11 @@ func TestSQLiteStore_SaveAndQuery(t *testing.T) {
 	foundDetail, ok, err := store.FindTorrentDetail(ctx, "sukebei", 4505820, 15*time.Minute)
 	if err != nil || !ok || foundDetail == nil || foundDetail.Hash != "deadbeef" || len(foundDetail.Comments) != 1 {
 		t.Fatalf("FindTorrentDetail failed: ok=%v err=%v detail=%+v", ok, err, foundDetail)
+	}
+	if len(foundDetail.Files) != 1 || foundDetail.Files[0].Path != "MIDA-512/video.mp4" {
+		t.Errorf("unexpected restored Files: %+v", foundDetail.Files)
+	}
+	if foundDetail.Comments[0].Avatar != "https://sukebei.nyaa.si/static/img/avatar/default.png" {
+		t.Errorf("unexpected restored comment Avatar: %+v", foundDetail.Comments[0])
 	}
 }
