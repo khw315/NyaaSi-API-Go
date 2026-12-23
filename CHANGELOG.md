@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added raw category code (`?c=2_2`) and `?u=` / `?user=` query parameter support.
 - Added RSS feed endpoints (`GET /nyaa/rss`, `GET /sukebei/rss`, `GET /nyaa/user/{user_name}/rss`, `GET /sukebei/user/{user_name}/rss`) supporting `application/rss+xml` and `?format=json`.
 - Added embedded pure-Go SQLite persistence (`internal/storage` via `modernc.org/sqlite`, `DB_PATH` env var) with `POST` scrape-and-save endpoints (`POST /nyaa`, `POST /sukebei`, `POST /*/user/{user_name}`, `POST /*/id/{torrent_id}`), automatic `GET` read/write-through, and offline read endpoints (`GET /saved/torrents`, `GET /saved/snapshots`).
+- Added `files` (`path`, `name`, `size`) to torrent detail responses by recursively parsing `.torrent-file-list`, exposed `comment_id` and `avatar` on comments, and persisted both in SQLite (`files_json`, `avatar`) with automatic column migration.
 - Added GitHub Actions pre-release workflow (`.github/workflows/prerelease.yml`) for `v*-*` SemVer pre-release tags with test/vet gates and `prerelease: true` publishing.
 
 ### Changed
@@ -20,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Standardized all GitHub Actions workflows to Node 24-compatible actions (`@v7` / `@v3`), fixed branch glob matching (`**`), and aligned workflow display names.
 
 ### Fixed
+- Fixed magnet-only search result rows corrupting `download_link` and dropping `magnet_link` by matching `/download/` and `magnet:` links by `href` attribute and preserving `magnet:` URIs in `Site.ResolveLink`.
+- Fixed torrent detail parsing for `Anonymous` submitters without a user link.
 - Treated `"No results found"` on empty Nyaa/Sukebei search pages as an empty `404` search result instead of returning `502 Bad Gateway`.
 
 ## [2.2.0] - 2026-12-10

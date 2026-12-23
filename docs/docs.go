@@ -1278,6 +1278,12 @@ const docTemplate = `{
         "httpapi.CommentResponse": {
             "type": "object",
             "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "comment_id": {
+                    "type": "integer"
+                },
                 "date": {
                     "type": "string"
                 },
@@ -1484,6 +1490,20 @@ const docTemplate = `{
                 }
             }
         },
+        "httpapi.TorrentFileResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "size": {
+                    "type": "string"
+                }
+            }
+        },
         "httpapi.TorrentInfoResponse": {
             "type": "object",
             "properties": {
@@ -1507,6 +1527,12 @@ const docTemplate = `{
                 },
                 "download_link": {
                     "type": "string"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/httpapi.TorrentFileResponse"
+                    }
                 },
                 "hash": {
                     "type": "string"

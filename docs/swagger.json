@@ -1271,6 +1271,12 @@
         "httpapi.CommentResponse": {
             "type": "object",
             "properties": {
+                "avatar": {
+                    "type": "string"
+                },
+                "comment_id": {
+                    "type": "integer"
+                },
                 "date": {
                     "type": "string"
                 },
@@ -1477,6 +1483,20 @@
                 }
             }
         },
+        "httpapi.TorrentFileResponse": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "path": {
+                    "type": "string"
+                },
+                "size": {
+                    "type": "string"
+                }
+            }
+        },
         "httpapi.TorrentInfoResponse": {
             "type": "object",
             "properties": {
@@ -1500,6 +1520,12 @@
                 },
                 "download_link": {
                     "type": "string"
+                },
+                "files": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/httpapi.TorrentFileResponse"
+                    }
                 },
                 "hash": {
                     "type": "string"

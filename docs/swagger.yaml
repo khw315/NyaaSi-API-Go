@@ -2,6 +2,10 @@ basePath: /
 definitions:
   httpapi.CommentResponse:
     properties:
+      avatar:
+        type: string
+      comment_id:
+        type: integer
       date:
         type: string
       is_trusted:
@@ -136,6 +140,15 @@ definitions:
       user:
         $ref: '#/definitions/httpapi.UserSummaryResponse'
     type: object
+  httpapi.TorrentFileResponse:
+    properties:
+      name:
+        type: string
+      path:
+        type: string
+      size:
+        type: string
+    type: object
   httpapi.TorrentInfoResponse:
     properties:
       category:
@@ -152,6 +165,10 @@ definitions:
         type: string
       download_link:
         type: string
+      files:
+        items:
+          $ref: '#/definitions/httpapi.TorrentFileResponse'
+        type: array
       hash:
         type: string
       information:
