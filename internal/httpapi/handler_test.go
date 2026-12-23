@@ -356,3 +356,52 @@ func TestHandlers_SuccessAndJSONParity(t *testing.T) {
 		t.Errorf("Expected 301 redirect for /docs, got %d", wDocs.Code)
 	}
 }
+
+func TestHandleGetID_FilesAndCommentAvatar(t *testing.T) {
+	now := time.Unix(1700000000, 0).UTC()
+	nyaaMock := &mockTorrentService{
+		site: scraper.NyaaSite,
+		getInfoFunc: func(_ context.Context, _ int) (*scraper.TorrentInfo, error) {
+			return &scraper.TorrentInfo{
+				Title:        "Release with Files",
+				TorrentState: scraper.StateNormal,
+				Uploader:     "Anonymous",
+				Date:         &now,
+				Files: []scraper.TorrentFile{
+					{Path: "Show/Ep01.mkv", Name: "Ep01.mkv", Size: "500 MiB"},
+				},
+				Comments: []scraper.TorrentComment{
+					{
+						CommentID: 42,
+						Username:  "reviewer",
+						IsTrusted: true,
+						Avatar:    "https://nyaa.si/static/img/avatar/default.png",
+						Date:      now,
+						Text:      "Nice!",
+					},
+				},
+			}, nil
+		},
+	}
+
+	h := NewHandler(nyaaMock, &mockTorrentService{site: scraper.SukebeiSite})
+	w := httptest.NewRecorder()
+	h.Routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/nyaa/id/555", nil))
+	if w.Code != http.StatusOK {
+		t.Fatalf("Expected 200, got %d", w.Code)
+	}
+
+	var resp TorrentInfoResponse
+	if err := json.NewDecoder(w.Body).Decode(&resp); err != nil {
+		t.Fatalf("Failed to decode response: %v", err)
+	}
+	if resp.Uploader != "Anonymous" {
+		t.Errorf("Expected uploader Anonymous, got %q", resp.Uploader)
+	}
+	if len(resp.Files) != 1 || resp.Files[0].Path != "Show/Ep01.mkv" || resp.Files[0].Size != "500 MiB" {
+		t.Errorf("Unexpected files in response: %+v", resp.Files)
+	}
+	if len(resp.Comments) != 1 || resp.Comments[0].CommentID != 42 || resp.Comments[0].Avatar != "https://nyaa.si/static/img/avatar/default.png" {
+		t.Errorf("Unexpected comments in response: %+v", resp.Comments)
+	}
+}

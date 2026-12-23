@@ -78,10 +78,19 @@ type SearchResponse struct {
 
 // CommentResponse is the JSON representation of a torrent comment.
 type CommentResponse struct {
+	CommentID int    `json:"comment_id,omitempty"`
 	User      string `json:"user"`
 	IsTrusted bool   `json:"is_trusted"`
+	Avatar    string `json:"avatar,omitempty"`
 	Date      string `json:"date"`
 	Text      string `json:"text"`
+}
+
+// TorrentFileResponse is the JSON representation of a file inside a torrent.
+type TorrentFileResponse struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
+	Size string `json:"size"`
 }
 
 // TorrentInfoResponse is the JSON payload returned by torrent detail endpoints.
@@ -100,6 +109,7 @@ type TorrentInfoResponse struct {
 	Hash         string                 `json:"hash"`
 	DownloadLink string                 `json:"download_link"`
 	MagnetLink   string                 `json:"magnet_link"`
+	Files        []TorrentFileResponse  `json:"files,omitempty"`
 	Comments     []CommentResponse      `json:"comments"`
 	Saved        *SavedMetadataResponse `json:"saved,omitempty"`
 }
@@ -230,11 +240,25 @@ func NewTorrentInfoResponse(info *scraper.TorrentInfo) TorrentInfoResponse {
 			cDate = c.Date.Format(detailTimeLayout)
 		}
 		comments = append(comments, CommentResponse{
+			CommentID: c.CommentID,
 			User:      c.Username,
 			IsTrusted: c.IsTrusted,
+			Avatar:    c.Avatar,
 			Date:      cDate,
 			Text:      c.Text,
 		})
+	}
+
+	var files []TorrentFileResponse
+	if len(info.Files) > 0 {
+		files = make([]TorrentFileResponse, 0, len(info.Files))
+		for _, f := range info.Files {
+			files = append(files, TorrentFileResponse{
+				Path: f.Path,
+				Name: f.Name,
+				Size: f.Size,
+			})
+		}
 	}
 
 	return TorrentInfoResponse{
@@ -252,6 +276,7 @@ func NewTorrentInfoResponse(info *scraper.TorrentInfo) TorrentInfoResponse {
 		Hash:         info.Hash,
 		DownloadLink: info.DownloadLink,
 		MagnetLink:   info.MagnetLink,
+		Files:        files,
 		Comments:     comments,
 	}
 }
