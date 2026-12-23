@@ -202,6 +202,13 @@ type TorrentComment struct {
 	Text      string
 }
 
+// TorrentFile represents a single file entry inside a torrent's file list.
+type TorrentFile struct {
+	Path string
+	Name string
+	Size string
+}
+
 // TorrentInfo represents the full metadata of a single torrent detail page.
 type TorrentInfo struct {
 	Title        string
@@ -218,5 +225,6 @@ type TorrentInfo struct {
 	Hash         string
 	DownloadLink string
 	MagnetLink   string
+	Files        []TorrentFile
 	Comments     []TorrentComment
 }

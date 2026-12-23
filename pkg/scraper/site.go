@@ -136,7 +136,7 @@ func (s Site) ViewURL(torrentID int) string {
 
 // ResolveLink normalizes a relative href against the site's canonical BaseURL.
 func (s Site) ResolveLink(href string) string {
-	if href == "" || strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") {
+	if href == "" || strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") || strings.HasPrefix(href, "magnet:") {
 		return href
 	}
 	return strings.TrimRight(s.BaseURL, "/") + href

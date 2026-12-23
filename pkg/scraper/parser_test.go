@@ -136,3 +136,128 @@ func TestHTMLParser_ParseTorrentInfo_RemakeAndFallbackMagnet(t *testing.T) {
 		t.Errorf("Unexpected download link: %q", info.DownloadLink)
 	}
 }
+
+func TestHTMLParser_ParseTorrentList_MagnetOnlyRow(t *testing.T) {
+	html := `<html><body>
+	<table class="torrent-list">
+		<tbody>
+			<tr class="default">
+				<td><a href="/?c=1_2"></a></td>
+				<td colspan="2"><a href="/view/200" title="Magnet Only">Magnet Only</a></td>
+				<td class="text-center"><a href="magnet:?xt=urn:btih:onlymagnet"><i class="fa fa-fw fa-magnet"></i></a></td>
+				<td class="text-center">1.2 GiB</td>
+				<td class="text-center" data-timestamp="1600000000">2020-09-13 12:26</td>
+				<td class="text-center">5</td>
+				<td class="text-center">1</td>
+				<td class="text-center">42</td>
+			</tr>
+		</tbody>
+	</table>
+	</body></html>`
+
+	parser := NewHTMLParser(NyaaSite)
+	results, err := parser.ParseTorrentList(strings.NewReader(html))
+	if err != nil {
+		t.Fatalf("Unexpected error: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("Expected 1 row, got %d", len(results))
+	}
+	if results[0].DownloadLink != "" {
+		t.Errorf("Expected empty DownloadLink for magnet-only row, got %q", results[0].DownloadLink)
+	}
+	if results[0].MagnetLink != "magnet:?xt=urn:btih:onlymagnet" {
+		t.Errorf("Expected MagnetLink 'magnet:?xt=urn:btih:onlymagnet', got %q", results[0].MagnetLink)
+	}
+}
+
+func TestHTMLParser_ParseTorrentInfo_AnonymousFilesAndCommentAvatar(t *testing.T) {
+	html := `<html><body>
+	<div class="panel panel-default">
+		<div class="panel-heading"><h3 class="panel-title">Anon Release</h3></div>
+		<div class="panel-body">
+			<div class="row">
+				<div class="col-md-1">Category:</div>
+				<div class="col-md-5"><a href="/?c=1_0">Anime</a> - <a href="/?c=1_2">English-translated</a></div>
+				<div class="col-md-1">Date:</div>
+				<div class="col-md-5" data-timestamp="1700000000">2023-11-14 22:13 UTC</div>
+			</div>
+			<div class="row">
+				<div class="col-md-1">Submitter:</div>
+				<div class="col-md-5">Anonymous</div>
+				<div class="col-md-1">Seeders:</div>
+				<div class="col-md-5"><span>10</span></div>
+			</div>
+			<div class="row">
+				<div class="col-md-1">Information:</div>
+				<div class="col-md-5">No information</div>
+				<div class="col-md-1">Leechers:</div>
+				<div class="col-md-5"><span>2</span></div>
+			</div>
+			<div class="row">
+				<div class="col-md-1">File size:</div>
+				<div class="col-md-5">500 MiB</div>
+				<div class="col-md-1">Completed:</div>
+				<div class="col-md-5">100</div>
+			</div>
+			<div class="row">
+				<div class="col-md-1">Info hash:</div>
+				<div class="col-md-5"><kbd>abc123</kbd></div>
+			</div>
+		</div>
+		<div class="panel-footer">
+			<a href="magnet:?xt=urn:btih:abc123">Magnet</a>
+		</div>
+	</div>
+	<div class="panel panel-default">
+		<div class="panel-heading"><h3 class="panel-title">File list</h3></div>
+		<div class="torrent-file-list panel-body">
+			<ul>
+				<li>
+					<a href="" class="folder"><i class="fa fa-folder-open"></i>Season 1</a>
+					<ul>
+						<li><i class="fa fa-file"></i>Episode 01.mkv <span class="file-size">(300.0 MiB)</span></li>
+						<li><i class="fa fa-file"></i>Episode 02.mkv <span class="file-size">(200.0 MiB)</span></li>
+					</ul>
+				</li>
+				<li><i class="fa fa-file"></i>readme.txt <span class="file-size">(1.2 KiB)</span></li>
+			</ul>
+		</div>
+	</div>
+	<div id="comments" class="panel panel-default">
+		<div id="com-1" class="panel panel-default comment-panel">
+			<div class="panel-body">
+				<div class="col-md-2">
+					<p><a href="/user/tester">tester</a></p>
+					<img class="avatar" src="/static/img/avatar/default.png" alt="avatar">
+				</div>
+				<div class="col-md-10">
+					<div class="row comment-details"><small data-timestamp="1700000100">2023-11-14</small></div>
+					<div class="row comment-body"><div class="comment-content">Looks good!</div></div>
+				</div>
+			</div>
+		</div>
+	</div>
+	</body></html>`
+
+	parser := NewHTMLParser(NyaaSite)
+	info, err := parser.ParseTorrentInfo(strings.NewReader(html))
+	if err != nil {
+		t.Fatalf("Unexpected error: %v", err)
+	}
+	if info.Uploader != "Anonymous" {
+		t.Errorf("Expected Uploader 'Anonymous', got %q", info.Uploader)
+	}
+	if len(info.Files) != 3 {
+		t.Fatalf("Expected 3 files, got %d: %+v", len(info.Files), info.Files)
+	}
+	if info.Files[0].Path != "Season 1/Episode 01.mkv" || info.Files[0].Name != "Episode 01.mkv" || info.Files[0].Size != "300.0 MiB" {
+		t.Errorf("Unexpected first file: %+v", info.Files[0])
+	}
+	if info.Files[2].Path != "readme.txt" || info.Files[2].Size != "1.2 KiB" {
+		t.Errorf("Unexpected third file: %+v", info.Files[2])
+	}
+	if len(info.Comments) != 1 || info.Comments[0].Avatar != "https://nyaa.si/static/img/avatar/default.png" {
+		t.Errorf("Unexpected comment avatar: %+v", info.Comments)
+	}
+}

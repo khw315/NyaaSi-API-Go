@@ -122,7 +122,8 @@ func (p *HTMLParser) ParseTorrentInfo(r io.Reader) (*TorrentInfo, error) {
 		info.Description = strings.TrimSpace(descDiv.Text())
 	}
 
-	parseTorrentComments(doc, info)
+	parseTorrentFiles(doc, info)
+	p.parseTorrentComments(doc, info)
 
 	return info, nil
 }
@@ -147,9 +148,9 @@ func (p *HTMLParser) parseRow(row *goquery.Selection) (TorrentPreview, bool) {
 		commentCount, _ = strconv.Atoi(strings.TrimSpace(commentTag.Text()))
 	}
 
-	links := cells.Eq(2).Find("a")
-	downloadHref, _ := links.Eq(0).Attr("href")
-	magnetHref, _ := links.Eq(1).Attr("href")
+	linksCell := cells.Eq(2)
+	downloadHref, _ := linksCell.Find(`a[href^="/download/"], a[href$=".torrent"]`).First().Attr("href")
+	magnetHref, _ := linksCell.Find(`a[href^="magnet:"]`).First().Attr("href")
 
 	dateTS, _ := cells.Eq(4).Attr(attrDataTimestamp)
 	seeders, _ := strconv.Atoi(strings.TrimSpace(cells.Eq(5).Text()))
@@ -200,6 +201,8 @@ func (p *HTMLParser) parsePanelBodyLeftCol(rows *goquery.Selection, info *Torren
 	if cell := parsePanelBodyCell(rows, 1, 0); cell != nil {
 		if uploaderTag := cell.Find("a").First(); uploaderTag.Length() > 0 {
 			info.Uploader = strings.TrimSpace(uploaderTag.Text())
+		} else {
+			info.Uploader = strings.TrimSpace(cell.Text())
 		}
 	}
 	if cell := parsePanelBodyCell(rows, 2, 0); cell != nil {
@@ -295,7 +298,7 @@ func parsePanelBodyRightCol(rows *goquery.Selection, info *TorrentInfo) {
 	}
 }
 
-func parseTorrentComments(doc *goquery.Document, info *TorrentInfo) {
+func (p *HTMLParser) parseTorrentComments(doc *goquery.Document, info *TorrentInfo) {
 	commentDiv := doc.Find("div#comments")
 	if commentDiv.Length() == 0 {
 		return
@@ -313,6 +316,9 @@ func parseTorrentComments(doc *goquery.Document, info *TorrentInfo) {
 		username := strings.TrimSpace(userLink.Text())
 		isTrusted := userLink.HasClass("text-success") || s.HasClass("panel-success")
 
+		avatarSrc, _ := s.Find("img.avatar").First().Attr("src")
+		avatar := p.site.ResolveLink(strings.TrimSpace(avatarSrc))
+
 		var cDate time.Time
 		if tsTag := s.Find("small[" + attrDataTimestamp + "]").First(); tsTag.Length() > 0 {
 			tsStr, _ := tsTag.Attr(attrDataTimestamp)
@@ -326,8 +332,60 @@ func parseTorrentComments(doc *goquery.Document, info *TorrentInfo) {
 			CommentID: commentID,
 			Username:  username,
 			IsTrusted: isTrusted,
+			Avatar:    avatar,
 			Date:      cDate,
 			Text:      text,
+		})
+	})
+}
+
+func parseTorrentFiles(doc *goquery.Document, info *TorrentInfo) {
+	fileList := doc.Find("div.torrent-file-list").First()
+	if fileList.Length() == 0 {
+		return
+	}
+	fileList.ChildrenFiltered("ul").Each(func(_ int, ul *goquery.Selection) {
+		parseFileListUL(ul, "", &info.Files)
+	})
+}
+
+func parseFileListUL(ul *goquery.Selection, prefix string, out *[]TorrentFile) {
+	ul.ChildrenFiltered("li").Each(func(_ int, li *goquery.Selection) {
+		folderLink := li.ChildrenFiltered("a.folder").First()
+		if folderLink.Length() > 0 {
+			folderName := strings.TrimSpace(folderLink.Text())
+			nextPrefix := folderName
+			if prefix != "" && folderName != "" {
+				nextPrefix = prefix + "/" + folderName
+			} else if prefix != "" {
+				nextPrefix = prefix
+			}
+			li.ChildrenFiltered("ul").Each(func(_ int, childUL *goquery.Selection) {
+				parseFileListUL(childUL, nextPrefix, out)
+			})
+			return
+		}
+
+		sizeSpan := li.ChildrenFiltered("span.file-size").First()
+		size := strings.TrimSpace(sizeSpan.Text())
+		size = strings.TrimPrefix(size, "(")
+		size = strings.TrimSuffix(size, ")")
+
+		liClone := li.Clone()
+		liClone.Find("span.file-size, i, ul").Remove()
+		name := strings.TrimSpace(liClone.Text())
+		if name == "" {
+			return
+		}
+
+		fullPath := name
+		if prefix != "" {
+			fullPath = prefix + "/" + name
+		}
+		*out = append(*out, TorrentFile{
+			Path: fullPath,
+			Name: name,
+			Size: size,
 		})
 	})
 }
