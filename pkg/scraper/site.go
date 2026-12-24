@@ -2,6 +2,7 @@ package scraper
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -69,6 +70,66 @@ func newCategoryTaxonomy(defs ...mainCategoryDef) CategoryTaxonomy {
 		byID:    byID,
 		byAlias: byAlias,
 	}
+}
+
+// SubCategoryInfo describes a subcategory ID, display name, and query aliases.
+type SubCategoryInfo struct {
+	ID      int      `json:"id"`
+	Name    string   `json:"name"`
+	Aliases []string `json:"aliases"`
+}
+
+// MainCategoryInfo describes a main category ID, display name, aliases, and subcategories.
+type MainCategoryInfo struct {
+	ID            int               `json:"id"`
+	Name          string            `json:"name"`
+	Aliases       []string          `json:"aliases"`
+	SubCategories []SubCategoryInfo `json:"sub_categories"`
+}
+
+// ListCategories returns all main and sub categories in deterministic ID order.
+func (t CategoryTaxonomy) ListCategories() []MainCategoryInfo {
+	mainIDs := make([]int, 0, len(t.byID))
+	for id := range t.byID {
+		mainIDs = append(mainIDs, id)
+	}
+	sort.Ints(mainIDs)
+
+	out := make([]MainCategoryInfo, 0, len(mainIDs))
+	for _, mainID := range mainIDs {
+		def := t.byID[mainID]
+		subIDs := make([]int, 0, len(def.subByID))
+		for subID := range def.subByID {
+			subIDs = append(subIDs, subID)
+		}
+		sort.Ints(subIDs)
+
+		subs := make([]SubCategoryInfo, 0, len(subIDs))
+		for _, subID := range subIDs {
+			var subAliases []string
+			for alias, mappedID := range def.subByAlias {
+				if mappedID == subID {
+					subAliases = append(subAliases, alias)
+				}
+			}
+			sort.Strings(subAliases)
+			subs = append(subs, SubCategoryInfo{
+				ID:      subID,
+				Name:    def.subByID[subID],
+				Aliases: subAliases,
+			})
+		}
+
+		aliases := append([]string(nil), def.aliases...)
+		sort.Strings(aliases)
+		out = append(out, MainCategoryInfo{
+			ID:            def.id,
+			Name:          def.name,
+			Aliases:       aliases,
+			SubCategories: subs,
+		})
+	}
+	return out
 }
 
 // ResolveByID constructs a Category from numeric main and sub IDs.
