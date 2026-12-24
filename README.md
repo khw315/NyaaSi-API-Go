@@ -81,18 +81,30 @@ curl "http://localhost:8383/nyaa?q=Sword+Art+Online&category=anime&sub_category=
   "count": 75,
   "data": [
     {
+      "id": 1234567,
       "category": "Anime - English-translated",
       "title": "[SubsPlease] Sword Art Online - 01 (1080p) [ABC12345].mkv",
+      "state": "trusted",
       "link": "https://nyaa.si/view/1234567",
       "torrent": "https://nyaa.si/download/1234567.torrent",
       "magnet": "magnet:?xt=urn:btih:...",
       "size": "1.4 GiB",
       "time": "2024-01-15 12:30",
+      "timestamp": 1705321800,
+      "comments": 2,
       "seeders": 420,
       "leechers": 18,
       "downloads": 15200
     }
-  ]
+  ],
+  "pagination": {
+    "page": 1,
+    "per_page": 75,
+    "total_results": 75,
+    "total_pages": 1,
+    "has_next": false,
+    "has_prev": false
+  }
 }
 ```
 
@@ -110,6 +122,7 @@ curl "http://localhost:8383/nyaa/id/1234567"
   "title": "[SubsPlease] Sword Art Online - 01 (1080p) [ABC12345].mkv",
   "description": "1080p English-translated release.",
   "category": "Anime - English-translated",
+  "state": "trusted",
   "size": "1.4 GiB",
   "date": "2024-01-15 12:30:00",
   "uploader": "SubsPlease",
@@ -120,9 +133,19 @@ curl "http://localhost:8383/nyaa/id/1234567"
   "hash": "0123456789abcdef0123456789abcdef01234567",
   "download_link": "https://nyaa.si/download/1234567.torrent",
   "magnet_link": "magnet:?xt=urn:btih:...",
+  "files": [
+    {
+      "path": "[SubsPlease] Sword Art Online - 01 (1080p) [ABC12345].mkv",
+      "name": "[SubsPlease] Sword Art Online - 01 (1080p) [ABC12345].mkv",
+      "size": "1.4 GiB"
+    }
+  ],
   "comments": [
     {
+      "comment_id": 1,
       "user": "viewer01",
+      "is_trusted": false,
+      "avatar": "https://nyaa.si/static/img/avatar/default.png",
       "date": "2024-01-15 13:05:12",
       "text": "Thanks for the release!"
     }
@@ -147,6 +170,15 @@ Returns raw `application/rss+xml` from upstream (or parsed JSON with `?format=js
 #### Scrape & Persist (`POST`) + Offline Query
 - `POST /nyaa`, `POST /sukebei`, `POST /nyaa/user/{user_name}`, `POST /sukebei/user/{user_name}`, `POST /nyaa/id/{torrent_id}`, `POST /sukebei/id/{torrent_id}`: Accepts URL query parameters and/or an optional JSON body, scrapes upstream, and persists results into the embedded SQLite database (`DB_PATH`).
 - `GET /saved/torrents` (`site`, `q`, `user`, `limit`, `offset`) and `GET /saved/snapshots` (`site`, `limit`): Query persisted records from SQLite without hitting upstream.
+
+#### MCP Server (`--mcp` & `/mcp`)
+Expose `search_torrents`, `get_torrent_detail`, `get_rss_feed`, `list_saved_torrents`, `list_saved_snapshots`, and `nyaa://taxonomy` / `sukebei://taxonomy` resources to AI clients via Model Context Protocol:
+- **Stdio mode** (for local desktop/IDE MCP clients):
+  ```bash
+  ./nyaa-api --mcp
+  ```
+- **Streamable HTTP mode** (automatically mounted on the HTTP server):
+  `http://localhost:8383/mcp`
 
 #### Health Check
 `GET /health`
@@ -182,7 +214,7 @@ All errors return a consistent JSON payload (`{"detail": "..."}`):
 
 | Site | Categories | Subcategories |
 | :--- | :--- | :--- |
-| **Nyaa** | `anime`, `audio`, `literature`, `live_action`, `pictures`, `software` | `english`, `raw`, `non-english`, `lossless`, `lossy` |
+| **Nyaa** | `anime`, `audio`, `literature`, `live_action`, `pictures`, `software` | `amv`, `english`, `raw`, `non-english`, `lossless`, `lossy`, `idol_pv`, `graphics`, `photos`, `applications`, `games` |
 | **Sukebei** | `art`, `real` | `anime`, `doujinshi`, `games`, `manga`, `pictures`, `photobooks`, `videos` |
 
 ---
