@@ -60,8 +60,16 @@ type Handler struct {
 	nyaa       TorrentService
 	sukebei    TorrentService
 	store      storage.TorrentStore
+	mcpHandler http.Handler
 	dbCacheTTL time.Duration
 	version    string
+}
+
+// WithMCPHandler mounts an optional MCP Streamable HTTP handler at /mcp.
+func WithMCPHandler(h http.Handler) HandlerOption {
+	return func(handler *Handler) {
+		handler.mcpHandler = h
+	}
 }
 
 // NewHandler creates a Handler with injected Nyaa and Sukebei services.
@@ -102,6 +110,10 @@ func (h *Handler) Routes() http.Handler {
 	mux.HandleFunc("GET /sukebei/user/{user_name}/rss", h.handleRSSSukebeiUser)
 	mux.HandleFunc("GET /saved/torrents", h.handleSavedTorrents)
 	mux.HandleFunc("GET /saved/snapshots", h.handleSavedSnapshots)
+
+	if h.mcpHandler != nil {
+		mux.Handle("/mcp", h.mcpHandler)
+	}
 
 	mux.Handle("GET /docs/", httpSwagger.WrapHandler)
 	mux.HandleFunc("GET /docs", func(w http.ResponseWriter, r *http.Request) {
